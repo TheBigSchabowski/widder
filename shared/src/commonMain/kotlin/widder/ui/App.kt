@@ -11,12 +11,13 @@ import androidx.compose.ui.platform.LocalWindowInfo
 
 @Composable
 fun App(vm: AppViewModel, modifier: Modifier = Modifier) {
-    WidderTheme {
+    WidderTheme(theme = vm.settings.theme) {
         // Learning time only counts while the window has the focus.
         val focused = LocalWindowInfo.current.isWindowFocused
         LaunchedEffect(focused) { if (focused) vm.onResume() else vm.foreground = false }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(modifier.fillMaxSize().tileGestures(vm)) {
+                AppBackdrop()
                 when (val s = vm.screen) {
                     Screen.Home -> HomeScreen(vm)
                     is Screen.Decks -> DecksScreen(vm, s.kind)

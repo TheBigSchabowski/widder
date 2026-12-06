@@ -43,7 +43,7 @@ import widder.core.Action
 import widder.core.ActionKind
 import widder.core.Deck
 import widder.core.DeckKind
-import widder.ui.Palette
+import widder.ui.LocalWidderColors
 import widder.ui.WidderTheme
 import widder.ui.kindColor
 
@@ -82,7 +82,7 @@ class WidgetConfigActivity : ComponentActivity() {
         val current = WidderWidgetProvider.loadAction(applicationContext, appWidgetId)
 
         setContent {
-            WidderTheme {
+            WidderTheme(theme = snapshot.collection.settings.theme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     WidgetConfigScreen(
                         snapshot = snapshot,
@@ -139,6 +139,7 @@ private fun WidgetConfigScreen(
                 }
             }
 
+            val colors = LocalWidderColors.current
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -151,7 +152,7 @@ private fun WidgetConfigScreen(
                         title = "A-Drone ohne Quinte",
                         subtitle = "Startet sofort den Grundton A ohne Quinte (nochmal tippen stoppt)",
                         badge = "▶ Drone",
-                        color = Palette.practice,
+                        color = colors.practice,
                         selected = current.kind == ActionKind.DRONE_A_NO_FIFTH,
                         onClick = { onSelect(Action(ActionKind.DRONE_A_NO_FIFTH)) },
                     )
@@ -161,7 +162,7 @@ private fun WidgetConfigScreen(
                         title = "Üben öffnen",
                         subtitle = "Stimmgerät, Drone, Drums, Looper und Vibrato-Trainer",
                         badge = "Üben",
-                        color = Palette.practice,
+                        color = colors.practice,
                         selected = current.kind == ActionKind.OPEN_PRACTICE,
                         onClick = { onSelect(Action(ActionKind.OPEN_PRACTICE)) },
                     )
@@ -186,7 +187,7 @@ private fun WidgetConfigScreen(
                         title = "Alle Multiple-Choice-Stapel",
                         subtitle = "Öffnet die Übersicht aller Akkordfolgen- und Gehör-Stapel",
                         badge = "${chordDecks.size} Stapel",
-                        color = Palette.chords,
+                        color = colors.chords,
                         selected = current.kind == ActionKind.OPEN_CHORDS,
                         onClick = { onSelect(Action(ActionKind.OPEN_CHORDS)) },
                     )
@@ -210,7 +211,7 @@ private fun WidgetConfigScreen(
                         title = "Alle Flash-Cards-Stapel",
                         subtitle = "Öffnet die Übersicht aller Flash-Cards-Stapel",
                         badge = "${cardDecks.size} Stapel",
-                        color = Palette.cards,
+                        color = colors.cards,
                         selected = current.kind == ActionKind.OPEN_CARDS,
                         onClick = { onSelect(Action(ActionKind.OPEN_CARDS)) },
                     )

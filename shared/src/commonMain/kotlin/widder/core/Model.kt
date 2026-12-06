@@ -28,6 +28,8 @@ data class Deck(
     /** A folder this deck mirrors (see FolderAccess); every audio/MIDI file in it is a card. */
     val folder: String? = null,
     val created: Long = 0,
+    /** Playback speed for audio and MIDI in this deck (0.5x..3.0x); pitch stays unchanged. */
+    val playbackSpeed: Float = 1.0f,
 ) {
     /** The cards of this deck from [allCards] that match [studyTags] and can be studied. */
     fun studyCards(allCards: List<Card>): List<Card> = allCards.filter { card ->
@@ -39,6 +41,12 @@ data class Deck(
     /** Computes due counts (new, learning, review) for this deck against [allCards] and [progress]. */
     fun counts(allCards: List<Card>, progress: Progress): DeckCounts =
         Queue(this, studyCards(allCards), progress).counts
+
+    companion object {
+        const val MIN_SPEED = 0.5f
+        const val MAX_SPEED = 3.0f
+        val SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f)
+    }
 }
 
 /**
@@ -128,6 +136,38 @@ data class RewardSettings(
 )
 
 @Serializable
+enum class ThemePreset(val label: String) {
+    SYSTEM("System"),
+    DARK("Dunkel"),
+    LIGHT("Hell"),
+    BORDEAUX("Bordeauxrot"),
+    FIRE("Feuer"),
+    OCEAN("Mitternacht"),
+    FOREST("Wald"),
+}
+
+/**
+ * User-customizable appearance settings.
+ * When a hex override is null, the selected [preset] provides the colour.
+ */
+@Serializable
+data class ThemeSettings(
+    val preset: ThemePreset = ThemePreset.SYSTEM,
+    /** Custom app background colour as hex (#RRGGBB or #AARRGGBB). */
+    val backgroundHex: String? = null,
+    /** Custom card/panel surface colour as hex (#RRGGBB or #AARRGGBB). */
+    val surfaceHex: String? = null,
+    /** Custom primary / button / flash-card accent colour (replaces the default yellow/amber). */
+    val accentHex: String? = null,
+    /** Optional custom accent for Multiple Choice / chord training (default teal). */
+    val secondaryHex: String? = null,
+    /** Optional custom accent for the Practice screen (default purple). */
+    val practiceHex: String? = null,
+    /** Optional card/panel opacity in 0.2f..1.0f; null uses the preset's opacity. */
+    val surfaceAlpha: Float? = null,
+)
+
+@Serializable
 data class Settings(
     /** German note names: H is B natural and B is B flat. */
     val germanNotation: Boolean = false,
@@ -161,6 +201,8 @@ data class Settings(
     val audioOutput: String? = null,
     /** 0 = all inputs of the device mixed, else input 1, 2 ... (an interface's guitar input). */
     val inputChannel: Int = 0,
+    /** Customizable theme preset and hex colour overrides. */
+    val theme: ThemeSettings = ThemeSettings(),
 )
 
 @Serializable

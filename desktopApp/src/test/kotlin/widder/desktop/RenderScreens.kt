@@ -341,6 +341,16 @@ fun main() {
     render("prefix", keys = true) { vm -> vm.onShortcutKey(widder.core.KeyStroke("B", ctrl = true), null) }
     render("stapel-waehlen") { vm -> vm.run(widder.core.Action(widder.core.ActionKind.RECORD)) }
     render("kuerzel") { vm -> vm.shortcutEdit = widder.ui.ShortcutEdit('L') }
+    render("home-bordeaux") { vm ->
+        vm.updateSettings { it.copy(theme = widder.core.ThemeSettings(preset = widder.core.ThemePreset.BORDEAUX)) }
+    }
+    render("home-feuer") { vm ->
+        vm.updateSettings { it.copy(theme = widder.core.ThemeSettings(preset = widder.core.ThemePreset.FIRE)) }
+    }
+    render("einstellungen-feuer") { vm ->
+        vm.updateSettings { it.copy(theme = widder.core.ThemeSettings(preset = widder.core.ThemePreset.FIRE)) }
+        vm.open(Screen.Settings)
+    }
     println("Screens in ${out.absolutePath}")
     System.exit(0)
 }

@@ -38,8 +38,8 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-private val accent = Palette.practice
-internal val attemptColor = Palette.chords
+private val accent: Color @Composable get() = LocalWidderColors.current.practice
+internal val attemptColor: Color @Composable get() = LocalWidderColors.current.chords
 
 private val GRAPH_LEFT = 58.dp
 private val GRAPH_RIGHT = 10.dp
@@ -155,6 +155,8 @@ internal fun VibratoGraph(
             }
         }
     }
+    val accentColor = accent
+    val attemptCol = attemptColor
     Canvas(Modifier.fillMaxWidth().height(if (editing) 260.dp else 190.dp).clip(RoundedCornerShape(14.dp)).background(back).then(input)) {
         val left = GRAPH_LEFT.toPx()
         val right = size.width - GRAPH_RIGHT.toPx()
@@ -193,28 +195,28 @@ internal fun VibratoGraph(
             drawText(layout, topLeft = Offset(left - layout.size.width - 6.dp.toPx(), y(c) - layout.size.height / 2))
         }
         if (showTarget) {
-            if ((editing || live != null) && target.width > 0) curve(line, ::x, ::y, accent.copy(alpha = 0.5f), 2.dp.toPx(), dashed = true)
-            curve(model, ::x, ::y, accent.copy(alpha = if (editing) 0.9f else 0.55f), 3.dp.toPx())
+            if ((editing || live != null) && target.width > 0) curve(line, ::x, ::y, accentColor.copy(alpha = 0.5f), 2.dp.toPx(), dashed = true)
+            curve(model, ::x, ::y, accentColor.copy(alpha = if (editing) 0.9f else 0.55f), 3.dp.toPx())
         }
         if (editing) {
             val points = target.points
             for ((i, p) in points.withIndex()) {
                 val center = Offset(x(p.at * seconds), y(p.cents))
-                drawCircle(if (i == picked) pickedColor else accent, if (i == picked) 7.dp.toPx() else 5.dp.toPx(), center)
+                drawCircle(if (i == picked) pickedColor else accentColor, if (i == picked) 7.dp.toPx() else 5.dp.toPx(), center)
                 drawCircle(Color.White, 2.dp.toPx(), center)
             }
         }
         if (result != null && !editing) {
             val m = y(result.offset.toFloat())
-            drawLine(attemptColor.copy(alpha = 0.4f), Offset(left, m), Offset(right, m), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f)))
+            drawLine(attemptCol.copy(alpha = 0.4f), Offset(left, m), Offset(right, m), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f)))
         }
-        curve(attempt, ::x, ::y, attemptColor, 2.dp.toPx())
+        curve(attempt, ::x, ::y, attemptCol, 2.dp.toPx())
         sweep?.let { points ->
             // A wrap to the left starts a new stroke.
             val broken = points.zipWithNext().flatMap { (a, b) -> if (b.first < a.first) listOf(a, b.first to Float.NaN) else listOf(a) } + listOfNotNull(points.lastOrNull())
-            curve(broken, ::x, ::y, attemptColor, 2.5.dp.toPx())
+            curve(broken, ::x, ::y, attemptCol, 2.5.dp.toPx())
         }
-        now?.let { drawLine(attemptColor.copy(alpha = 0.6f), Offset(x(it), top), Offset(x(it), bottom), 1.5.dp.toPx()) }
+        now?.let { drawLine(attemptCol.copy(alpha = 0.6f), Offset(x(it), top), Offset(x(it), bottom), 1.5.dp.toPx()) }
     }
 }
 

@@ -51,7 +51,11 @@ import widder.core.Phase
 import widder.core.currentTimeMillis
 import widder.music.Token
 
-fun kindColor(kind: DeckKind): Color = if (kind == DeckKind.CARDS) Palette.cards else Palette.chords
+@Composable
+fun kindColor(kind: DeckKind): Color {
+    val colors = LocalWidderColors.current
+    return if (kind == DeckKind.CARDS) colors.cards else colors.chords
+}
 
 /** The two paths by their names. */
 fun kindName(kind: DeckKind): String = if (kind == DeckKind.CARDS) "Flash Cards" else "Multiple Choice"
@@ -156,8 +160,9 @@ private fun DeckRow(vm: AppViewModel, deck: Deck, color: Color) {
             Column(Modifier.weight(1f)) {
                 Text(deck.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
+                val speedSuffix = if (kotlin.math.abs(deck.playbackSpeed - 1.0f) >= 0.01f) " · ${formatSpeed(deck.playbackSpeed)}" else ""
                 Text(
-                    if (deck.kind == DeckKind.CARDS) "$total Karten" else "$total Übungen",
+                    (if (deck.kind == DeckKind.CARDS) "$total Karten" else "$total Übungen") + speedSuffix,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -192,7 +197,7 @@ private fun DeckRow(vm: AppViewModel, deck: Deck, color: Color) {
             Button(
                 onClick = { if (deck.kind == DeckKind.CARDS) vm.startReview(deck.id) else vm.startTraining(deck.id) },
                 enabled = counts.total > 0,
-                colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = contrastOn(color)),
             ) { Text(if (deck.kind == DeckKind.CARDS) "Lernen" else "Trainieren", fontWeight = FontWeight.SemiBold) }
             OutlinedButton(onClick = { vm.open(Screen.Browse(deck.id)) }) {
                 Text(if (deck.kind == DeckKind.CARDS) "Karten" else "Übungen")
@@ -236,7 +241,7 @@ fun BrowseScreen(vm: AppViewModel, deckId: String) {
                     Button(
                         onClick = { if (deck.kind == DeckKind.CARDS) vm.startReview(deckId) else vm.startTraining(deckId) },
                         enabled = counts.total > 0,
-                        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = contrastOn(color)),
                     ) { Text(if (deck.kind == DeckKind.CARDS) "Lernen" else "Trainieren") }
                 }
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -267,7 +272,7 @@ private fun CardRow(vm: AppViewModel, card: Card, deck: Deck, color: Color) {
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (card.frontAudio != null) {
-                PlayButton(vm.playingKey == "browse-${card.id}", { vm.play(card.frontAudio, "browse-${card.id}") }, color, 40.dp)
+                PlayButton(vm.playingKey == "browse-${card.id}", { vm.play(card.frontAudio, "browse-${card.id}", deck.playbackSpeed) }, color, 40.dp)
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -276,7 +281,7 @@ private fun CardRow(vm: AppViewModel, card: Card, deck: Deck, color: Color) {
                 val label = card.label
                 if (label != null) {
                     Spacer(Modifier.height(6.dp))
-                    Chip(label, Palette.chords)
+                    Chip(label, LocalWidderColors.current.chords)
                 } else if (deck.kind == DeckKind.CHORDS && card.answer.isEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     Chip("Lösung fehlt", Palette.again)
@@ -311,7 +316,7 @@ private fun CardRow(vm: AppViewModel, card: Card, deck: Deck, color: Color) {
 /** An answer token: teal when it is a chord or interval Widder understands, grey when it is plain text. */
 @Composable
 fun TokenChip(token: Token, label: String = token.text, large: Boolean = false) {
-    Chip(label, if (token.chord != null || token.interval != null) Palette.chords else MaterialTheme.colorScheme.onSurfaceVariant, large = large)
+    Chip(label, if (token.chord != null || token.interval != null) LocalWidderColors.current.chords else MaterialTheme.colorScheme.onSurfaceVariant, large = large)
 }
 
 /** The chords of a card with their roman numerals, and the key they are counted in. */

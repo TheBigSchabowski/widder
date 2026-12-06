@@ -52,11 +52,12 @@ fun EditorScreen(vm: AppViewModel) {
                     SectionTitle("Vorderseite")
                     OutlinedTextField(e.front, { e.front = it }, Modifier.fillMaxWidth(), minLines = 3, placeholder = { Text("Frage") })
                     Spacer(Modifier.height(10.dp))
-                    AudioSlot(vm, ClipTarget.Editor(back = false), e.frontAudio, color)
+                    val deckSpeed = vm.deckSpeed(e.deckId)
+                    AudioSlot(vm, ClipTarget.Editor(back = false), e.frontAudio, color, deckSpeed)
                     SectionTitle("Rückseite")
                     OutlinedTextField(e.back, { e.back = it }, Modifier.fillMaxWidth(), minLines = 3, placeholder = { Text("Antwort") })
                     Spacer(Modifier.height(10.dp))
-                    AudioSlot(vm, ClipTarget.Editor(back = true), e.backAudio, color)
+                    AudioSlot(vm, ClipTarget.Editor(back = true), e.backAudio, color, deckSpeed)
                     SectionTitle("Akkorde (optional)")
                     OutlinedTextField(e.answer, { e.answer = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("z. B. Am F C G – erscheinen auf der Rückseite") })
                     ChordPreview(vm, color, canGenerate = true)
@@ -65,7 +66,7 @@ fun EditorScreen(vm: AppViewModel) {
                     OutlinedTextField(e.tags, { e.tags = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("durch Leerzeichen getrennt") })
                 } else {
                     SectionTitle("Audio")
-                    AudioSlot(vm, ClipTarget.Editor(back = false), e.frontAudio, color)
+                    AudioSlot(vm, ClipTarget.Editor(back = false), e.frontAudio, color, vm.deckSpeed(e.deckId))
                     SectionTitle("Lösung – in der Reihenfolge, in der sie klingt")
                     OutlinedTextField(e.answer, { e.answer = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("z. B. A D G F oder Fmin Gmin") })
                     ChordPreview(vm, color, canGenerate = e.frontAudio == null)
@@ -159,7 +160,7 @@ private fun LabelField(vm: AppViewModel) {
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Auf der Karte: ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Chip(e.label.trim(), Palette.chords)
+            Chip(e.label.trim(), LocalWidderColors.current.chords)
         }
     }
 }
@@ -167,7 +168,7 @@ private fun LabelField(vm: AppViewModel) {
 /** An audio attachment: play, cut & effects, replace, remove - or record / choose a file. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AudioSlot(vm: AppViewModel, target: ClipTarget, clip: Clip?, color: Color) {
+fun AudioSlot(vm: AppViewModel, target: ClipTarget, clip: Clip?, color: Color, speed: Float = 1.0f) {
     Panel(padding = 12.dp) {
         if (clip == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +180,7 @@ fun AudioSlot(vm: AppViewModel, target: ClipTarget, clip: Clip?, color: Color) {
         }
         val key = "slot-${target.back}"
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PlayButton(vm.playingKey == key, { vm.play(clip, key) }, color, 40.dp)
+            PlayButton(vm.playingKey == key, { vm.play(clip, key, speed) }, color, 40.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(clip.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)

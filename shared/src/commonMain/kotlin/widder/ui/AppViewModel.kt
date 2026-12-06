@@ -33,6 +33,7 @@ import widder.audio.Looper
 import widder.audio.PitchFollower
 import widder.audio.PitchTracker
 import widder.audio.Synth
+import widder.audio.TimeStretch
 import widder.audio.VibratoAnalysis
 import widder.audio.VibratoResult
 import widder.audio.VibratoLine
@@ -533,32 +534,71 @@ class AppViewModel(
 
     // region audio
 
-    private suspend fun sourcePcm(clip: Clip): Pcm? = withContext(work) {
-        cacheLock.withLock { sources.get(clip.file) }?.let { return@withContext it }
-        val bytes = store.readMedia(clip.file) ?: return@withContext null
+    fun deckSpeed(deckId: String?): Float =
+        deckId?.let { deck(it)?.playbackSpeed }?.coerceIn(Deck.MIN_SPEED, Deck.MAX_SPEED) ?: 1.0f
+
+    fun setDeckSpeed(deckId: String, speed: Float, replayNow: Boolean = false) {
+        val deck = deck(deckId) ?: return
+        val clamped = speed.coerceIn(Deck.MIN_SPEED, Deck.MAX_SPEED)
+        if (deck.playbackSpeed != clamped) {
+            updateDeck(deck.copy(playbackSpeed = clamped))
+        }
+        if (replayNow) {
+            // Stop first because play() toggles playback off when called with the same key.
+            stopAudio()
+            replay()
+        }
+    }
+
+    private suspend fun sourcePcm(clip: Clip, speed: Double = 1.0): Pcm? = withContext(work) {
         val ext = clip.file.substringAfterLast('.').lowercase()
+        val isMidi = ext in MIDI_EXTENSIONS
+        val s = speed.coerceIn(0.25, 4.0)
+        val cacheKey = if (isMidi && abs(s - 1.0) >= 0.01) "${clip.file}@${(s * 100).roundToInt()}" else clip.file
+        cacheLock.withLock { sources.get(cacheKey) }?.let { return@withContext it }
+        val bytes = store.readMedia(clip.file) ?: return@withContext null
         val pcm = try {
             when {
-                ext in MIDI_EXTENSIONS -> Synth.render(Midi.parse(bytes))
+                isMidi -> Synth.render(Midi.parse(bytes), speed = s)
                 Wav.isWav(bytes) -> Wav.read(bytes)
                 else -> audio.decoder.decode(bytes, ext)
             }
         } catch (e: Exception) {
             null
         }
-        pcm?.also { cacheLock.withLock { sources.put(clip.file, it) } }
+        pcm?.also { cacheLock.withLock { sources.put(cacheKey, it) } }
     }
 
-    private suspend fun renderedPcm(clip: Clip): Pcm? {
-        val key = clip.file + "|" + clip.edit.hashCode()
+    private suspend fun renderedPcm(clip: Clip, speed: Double = 1.0): Pcm? {
+        val s = speed.coerceIn(0.25, 4.0)
+        val speedTag = (s * 100).roundToInt()
+        val key = "${clip.file}|${clip.edit.hashCode()}|$speedTag"
         cacheLock.withLock { rendered.get(key) }?.let { return it }
-        val source = sourcePcm(clip) ?: return null
-        val pcm = withContext(work) { Effects.render(source, clip.edit) }
+        val pcm = if (clip.isMidi) {
+            val source = sourcePcm(clip, s) ?: return null
+            val scaledEdit = if (abs(s - 1.0) < 0.01) {
+                clip.edit
+            } else {
+                clip.edit.copy(
+                    trimStart = clip.edit.trimStart / s,
+                    trimEnd = clip.edit.trimEnd?.div(s),
+                    fadeIn = clip.edit.fadeIn / s,
+                    fadeOut = clip.edit.fadeOut / s,
+                )
+            }
+            withContext(work) { Effects.render(source, scaledEdit) }
+        } else {
+            val source = sourcePcm(clip, 1.0) ?: return null
+            withContext(work) {
+                val edited = Effects.render(source, clip.edit)
+                if (abs(s - 1.0) < 0.01) edited else TimeStretch.stretch(edited, s)
+            }
+        }
         cacheLock.withLock { rendered.put(key, pcm) }
         return pcm
     }
 
-    fun play(clip: Clip?, key: String) {
+    fun play(clip: Clip?, key: String, speed: Float = 1.0f) {
         if (clip == null || !live) return
         if (playingKey == key && audio.player.isPlaying) {
             stopAudio()
@@ -566,7 +606,7 @@ class AppViewModel(
         }
         playingKey = key
         scope.launch {
-            val pcm = renderedPcm(clip)
+            val pcm = renderedPcm(clip, speed.toDouble())
             if (pcm == null) {
                 playingKey = null
                 toast("„${clip.name}“ lässt sich nicht abspielen")
@@ -787,7 +827,7 @@ class AppViewModel(
         session.showAnswer = false
         session.shownAt = currentTimeMillis()
         session.nextDue = if (card == null) queue.nextLearningDue() else null
-        if (card != null && settings.autoplay) play(card.frontAudio, "review-front")
+        if (card != null && settings.autoplay) play(card.frontAudio, "review-front", deck.playbackSpeed)
     }
 
     fun showAnswer() {
@@ -795,7 +835,7 @@ class AppViewModel(
         val card = session.card ?: return
         if (session.showAnswer) return
         session.showAnswer = true
-        if (settings.autoplay && card.backAudio != null) play(card.backAudio, "review-back")
+        if (settings.autoplay && card.backAudio != null) play(card.backAudio, "review-back", deckSpeed(session.deckId))
     }
 
     fun answer(grade: Grade) {
@@ -892,7 +932,7 @@ class AppViewModel(
         }
         session.startedAt = currentTimeMillis()
         session.version++
-        if (card != null) play(card.frontAudio, "train")
+        if (card != null) play(card.frontAudio, "train", deck.playbackSpeed)
     }
 
     private fun moved() {
@@ -944,10 +984,11 @@ class AppViewModel(
     }
 
     fun replay() {
-        training?.card?.let { play(it.frontAudio, "train") }
+        training?.let { s -> s.card?.let { play(it.frontAudio, "train", deckSpeed(s.deckId)) } }
         val session = review ?: return
         val card = session.card ?: return
-        if (session.showAnswer && card.backAudio != null) play(card.backAudio, "review-back") else play(card.frontAudio, "review-front")
+        val speed = deckSpeed(session.deckId)
+        if (session.showAnswer && card.backAudio != null) play(card.backAudio, "review-back", speed) else play(card.frontAudio, "review-front", speed)
     }
 
     // endregion

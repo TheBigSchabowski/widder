@@ -21,6 +21,8 @@ dependencies {
 // jpackage lives in a full JDK; the JDK 21 that Gradle provisions may be a JBR without it.
 // Only macOS has java_home; elsewhere (the Linux packages) Gradle's own JVM does.
 fun systemJdk(): String {
+    System.getenv("JAVA_HOME")?.takeIf { File(it, "bin/jpackage").canExecute() }?.let { return it }
+    System.getProperty("java.home")?.takeIf { File(it, "bin/jpackage").canExecute() }?.let { return it }
     val javaHome = File("/usr/libexec/java_home")
     if (!javaHome.canExecute()) return System.getProperty("java.home")
     val process = ProcessBuilder(javaHome.path).start()

@@ -1,13 +1,29 @@
 package widder.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import widder.core.HexColor
+import widder.core.ResolvedThemeSpec
+import widder.core.ThemeResolver
+import widder.core.ThemeSettings
 
-/** The two paths each have their colour: amber for flash cards, teal for chord training. */
+/**
+ * Default / semantic palette constants.
+ * Path colours (`cards`, `chords`, `practice`) are overridden dynamically via [LocalWidderColors],
+ * while rating/status colours remain consistent across themes.
+ */
 object Palette {
     val cards = Color(0xFFF2A541)
     val cardsDark = Color(0xFFB8741A)
@@ -23,45 +39,108 @@ object Palette {
     val reviewCount = Color(0xFF46A758)
 }
 
-private val Dark = darkColorScheme(
-    primary = Palette.cards,
-    onPrimary = Color(0xFF231605),
-    secondary = Palette.chords,
-    onSecondary = Color(0xFF03201C),
-    background = Color(0xFF16141A),
-    onBackground = Color(0xFFECE7F0),
-    surface = Color(0xFF211E26),
-    onSurface = Color(0xFFECE7F0),
-    surfaceVariant = Color(0xFF2D2933),
-    onSurfaceVariant = Color(0xFFBDB6C6),
-    surfaceContainer = Color(0xFF262229),
-    surfaceContainerHigh = Color(0xFF2D2933),
-    surfaceContainerHighest = Color(0xFF36313D),
-    outline = Color(0xFF5B5563),
-    outlineVariant = Color(0xFF3E3945),
-    error = Palette.again,
+/**
+ * Dynamic Widder colour tokens provided via [LocalWidderColors] to all composables.
+ */
+@Immutable
+data class WidderColors(
+    val cards: Color,
+    val cardsDark: Color,
+    val chords: Color,
+    val chordsDark: Color,
+    val practice: Color,
+    val backgroundTop: Color,
+    val backgroundBottom: Color,
+    val panelAlpha: Float,
+    val panelBorder: Color,
+    val isDark: Boolean,
 )
 
-private val Light = lightColorScheme(
-    primary = Palette.cardsDark,
-    onPrimary = Color.White,
-    secondary = Palette.chordsDark,
-    onSecondary = Color.White,
-    background = Color(0xFFF8F5F0),
-    onBackground = Color(0xFF1E1B20),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1E1B20),
-    surfaceVariant = Color(0xFFEFEAE3),
-    onSurfaceVariant = Color(0xFF5A5460),
-    surfaceContainer = Color(0xFFF3EFE9),
-    surfaceContainerHigh = Color(0xFFEDE8E1),
-    surfaceContainerHighest = Color(0xFFE6E0D8),
-    outline = Color(0xFFB3ABB8),
-    outlineVariant = Color(0xFFDCD5DF),
-    error = Color(0xFFC62E33),
+private fun ResolvedThemeSpec.toWidderColors(): WidderColors = WidderColors(
+    cards = Color(cards),
+    cardsDark = Color(cardsDark),
+    chords = Color(chords),
+    chordsDark = Color(chordsDark),
+    practice = Color(practice),
+    backgroundTop = Color(backgroundTop),
+    backgroundBottom = Color(backgroundBottom),
+    panelAlpha = panelAlpha,
+    panelBorder = Color(panelBorder),
+    isDark = isDark,
 )
+
+val LocalWidderColors = staticCompositionLocalOf {
+    ThemeResolver.resolve(ThemeSettings(), systemDark = true).toWidderColors()
+}
+
+/** Returns crisp white or near-black ink depending on which has higher WCAG contrast over [color]. */
+fun contrastOn(color: Color): Color {
+    // Convert Compose Color (sRGB) to 32-bit ARGB Long and use HexColor.contrastOn.
+    val argb = color.toArgb().toLong() and 0xFFFFFFFFL
+    return Color(HexColor.contrastOn(argb))
+}
 
 @Composable
-fun WidderTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+fun WidderTheme(theme: ThemeSettings = ThemeSettings(), content: @Composable () -> Unit) {
+    val spec = ThemeResolver.resolve(theme, isSystemInDarkTheme())
+    val widderColors = spec.toWidderColors()
+
+    // Panel surface carries the configured alpha so translucent themes (like Feuer) let the backdrop shine through.
+    val surfaceColor = Color(spec.surface).copy(alpha = spec.panelAlpha)
+    val scheme = if (spec.isDark) {
+        darkColorScheme(
+            primary = widderColors.cards,
+            onPrimary = Color(spec.onPrimary),
+            secondary = widderColors.chords,
+            onSecondary = Color(spec.onSecondary),
+            background = Color(spec.background),
+            onBackground = Color(spec.onBackground),
+            surface = surfaceColor,
+            onSurface = Color(spec.onSurface),
+            surfaceVariant = Color(spec.surfaceVariant),
+            onSurfaceVariant = Color(spec.onSurfaceVariant),
+            surfaceContainer = Color(spec.surfaceContainer),
+            surfaceContainerHigh = Color(spec.surfaceContainerHigh),
+            surfaceContainerHighest = Color(spec.surfaceContainerHighest),
+            outline = Color(spec.outline),
+            outlineVariant = Color(spec.outlineVariant),
+            error = Color(spec.error),
+        )
+    } else {
+        lightColorScheme(
+            primary = widderColors.cards,
+            onPrimary = Color(spec.onPrimary),
+            secondary = widderColors.chords,
+            onSecondary = Color(spec.onSecondary),
+            background = Color(spec.background),
+            onBackground = Color(spec.onBackground),
+            surface = surfaceColor,
+            onSurface = Color(spec.onSurface),
+            surfaceVariant = Color(spec.surfaceVariant),
+            onSurfaceVariant = Color(spec.onSurfaceVariant),
+            surfaceContainer = Color(spec.surfaceContainer),
+            surfaceContainerHigh = Color(spec.surfaceContainerHigh),
+            surfaceContainerHighest = Color(spec.surfaceContainerHighest),
+            outline = Color(spec.outline),
+            outlineVariant = Color(spec.outlineVariant),
+            error = Color(spec.error),
+        )
+    }
+
+    CompositionLocalProvider(LocalWidderColors provides widderColors) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
+}
+
+/**
+ * Full-screen vertical gradient backdrop drawn behind all screens so translucent panels
+ * (e.g. the Feuer theme) reveal the warm background consistently everywhere in the app.
+ */
+@Composable
+fun AppBackdrop(modifier: Modifier = Modifier) {
+    val colors = LocalWidderColors.current
+    val bg = MaterialTheme.colorScheme.background
+    Canvas(modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(listOf(colors.backgroundTop, bg, colors.backgroundBottom)))
+    }
 }

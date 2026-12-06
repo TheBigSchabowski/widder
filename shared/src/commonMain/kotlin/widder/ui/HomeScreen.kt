@@ -1,5 +1,6 @@
 package widder.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -118,8 +119,13 @@ private fun Header(vm: AppViewModel) {
         SmallButton("?", { vm.open(Screen.Help) }, color = color)
         SmallButton("Einstellungen", { vm.open(Screen.Settings) }, color = color)
     }
+    val colors = LocalWidderColors.current
     Spacer(Modifier.height(14.dp))
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = minOf(colors.panelAlpha, 0.92f)),
+        border = if (colors.panelBorder.alpha > 0f) BorderStroke(1.dp, colors.panelBorder) else null,
+    ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,11 +154,12 @@ private fun Stat(value: String, label: String) {
 
 @Composable
 private fun Paths(vm: AppViewModel) {
+    val colors = LocalWidderColors.current
     BoxWithConstraints {
         val cards: @Composable (Modifier) -> Unit = { m ->
             PathCard(
                 m,
-                color = Palette.cards,
+                color = colors.cards,
                 title = kindName(DeckKind.CARDS),
                 text = "Stapel wie in Anki, Audio aufnehmen, schneiden und mit Hall versehen, MIDI abspielen.",
                 due = vm.dueTotal(DeckKind.CARDS),
@@ -163,7 +170,7 @@ private fun Paths(vm: AppViewModel) {
         val chords: @Composable (Modifier) -> Unit = { m ->
             PathCard(
                 m,
-                color = Palette.chords,
+                color = colors.chords,
                 title = kindName(DeckKind.CHORDS),
                 text = "Anhören und die Akkorde per Drag & Drop in die Reihenfolge ziehen, in der sie klingen.",
                 due = vm.dueTotal(DeckKind.CHORDS),
@@ -188,11 +195,13 @@ private fun Paths(vm: AppViewModel) {
 /** The third way: no cards, just a drone and drums to play along with. */
 @Composable
 private fun PracticeCard(vm: AppViewModel) {
-    val color = Palette.practice
+    val colors = LocalWidderColors.current
+    val color = colors.practice
     Surface(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable { vm.open(Screen.Practice) },
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = minOf(colors.panelAlpha, 0.94f)),
+        border = if (colors.panelBorder.alpha > 0f) BorderStroke(1.dp, colors.panelBorder) else null,
     ) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -215,10 +224,12 @@ private fun PracticeCard(vm: AppViewModel) {
 
 @Composable
 private fun PathCard(modifier: Modifier, color: Color, title: String, text: String, due: Int, decks: Int, onClick: () -> Unit) {
+    val colors = LocalWidderColors.current
     Surface(
         modifier.fillMaxWidth().heightIn(min = 170.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = minOf(colors.panelAlpha, 0.94f)),
+        border = if (colors.panelBorder.alpha > 0f) BorderStroke(1.dp, colors.panelBorder) else null,
     ) {
         Box {
             Box(Modifier.fillMaxWidth().height(6.dp).background(color))
@@ -243,14 +254,18 @@ private fun PathCard(modifier: Modifier, color: Color, title: String, text: Stri
     }
 }
 
-fun tileColor(color: TileColor): Color = when (color) {
-    TileColor.AMBER -> Palette.cards
-    TileColor.TEAL -> Palette.chords
-    TileColor.RED -> Palette.again
-    TileColor.BLUE -> Palette.easy
-    TileColor.GREEN -> Palette.good
-    TileColor.PURPLE -> Palette.practice
-    TileColor.GREY -> Color(0xFF8A8494)
+@Composable
+fun tileColor(color: TileColor): Color {
+    val colors = LocalWidderColors.current
+    return when (color) {
+        TileColor.AMBER -> colors.cards
+        TileColor.TEAL -> colors.chords
+        TileColor.RED -> Palette.again
+        TileColor.BLUE -> Palette.easy
+        TileColor.GREEN -> Palette.good
+        TileColor.PURPLE -> colors.practice
+        TileColor.GREY -> Color(0xFF8A8494)
+    }
 }
 
 /** A key combination as a small key cap. */
@@ -268,7 +283,12 @@ fun KeyHint(text: String, modifier: Modifier = Modifier) {
 private fun RewardStatus(vm: AppViewModel) {
     val settings = vm.settings.reward
     if (!settings.enabled) return
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+    val colors = LocalWidderColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = minOf(colors.panelAlpha, 0.90f)),
+        border = if (colors.panelBorder.alpha > 0f) BorderStroke(1.dp, colors.panelBorder) else null,
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             if (vm.rewardImages == null) {
                 Text("Bildbelohnung", fontWeight = FontWeight.SemiBold)
@@ -307,11 +327,8 @@ private fun RewardStatus(vm: AppViewModel) {
 fun RewardBackground(vm: AppViewModel) {
     val images = vm.rewardImages
     val settings = vm.settings.reward
-    val bg = MaterialTheme.colorScheme.background
     if (images == null || !settings.enabled) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.verticalGradient(listOf(Palette.cards.copy(alpha = 0.10f), bg, Palette.chords.copy(alpha = 0.10f))))
-        }
+        // AppBackdrop in App.kt already draws the themed gradient behind every screen.
         return
     }
     val sharp = Reward.sharpTiles(vm.rewardProgress(), settings)
@@ -347,15 +364,16 @@ private fun DrawScope.drawCropped(image: ImageBitmap) {
 /** The app's mark: a ram's horn spiral in the two path colours. */
 @Composable
 fun RamMark(modifier: Modifier) {
+    val colors = LocalWidderColors.current
     Canvas(modifier) {
         val c = Offset(size.width / 2, size.height / 2)
-        drawCircle(Palette.cards, size.minDimension / 2)
+        drawCircle(colors.cards, size.minDimension / 2)
         val stroke = size.minDimension * 0.09f
         var r = size.minDimension * 0.34f
         var start = 180f
         repeat(3) {
             drawArc(
-                Palette.chordsDark,
+                colors.chordsDark,
                 start,
                 200f,
                 false,

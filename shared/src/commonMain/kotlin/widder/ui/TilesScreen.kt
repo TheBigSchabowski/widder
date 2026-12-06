@@ -352,11 +352,12 @@ fun KeyOverlay(vm: AppViewModel) {
                 Text("${vm.keyLabel(prefix)} …", color = on, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (s in vm.shortcuts) KeyEntry("${s.key}", vm.describe(s.action), Palette.cards, on) { vm.runShortcut(s.key) }
+                    val colors = LocalWidderColors.current
+                    for (s in vm.shortcuts) KeyEntry("${s.key}", vm.describe(s.action), colors.cards, on) { vm.runShortcut(s.key) }
                     // The numbers stand in front of the decks in both lists.
                     val count = vm.numberedDecks().size.coerceAtMost(9)
-                    if (count > 0) KeyEntry(if (count == 1) "1" else "1–$count", "Stapel wählen", Palette.chords, on) { vm.closePrefix() }
-                    if (count > 0) KeyEntry("⇧1–$count", "Stapel markieren", Palette.chords, on) { vm.closePrefix() }
+                    if (count > 0) KeyEntry(if (count == 1) "1" else "1–$count", "Stapel wählen", colors.chords, on) { vm.closePrefix() }
+                    if (count > 0) KeyEntry("⇧1–$count", "Stapel markieren", colors.chords, on) { vm.closePrefix() }
                 }
                 Text("Esc schließt", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = on.copy(alpha = 0.6f))
             }

@@ -8,11 +8,14 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import widder.audio.androidAudioSystem
 import widder.core.Action
@@ -21,6 +24,7 @@ import widder.core.DirectoryStore
 import widder.core.IncomingFile
 import widder.core.PickKind
 import widder.core.Store
+import widder.core.ThemeResolver
 import widder.ui.App
 import widder.ui.AppViewModel
 import widder.ui.BackgroundAudio
@@ -215,6 +219,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val vm = viewModel
+            val systemDark = isSystemInDarkTheme()
+            val isDarkTheme = ThemeResolver.resolve(vm.settings.theme, systemDark).isDark
+            // Keep Android status & navigation bar icons legible across dark, light, and bright themes.
+            LaunchedEffect(isDarkTheme) {
+                val style = if (isDarkTheme) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             // Back closes the innermost thing that is open instead of leaving the app.
             BackHandler(enabled = vm.screen != Screen.Home || vm.audioEditor != null || vm.recording != null || vm.showRewardOnly || vm.pendingImport != null || vm.importPreview != null) {
                 vm.back()

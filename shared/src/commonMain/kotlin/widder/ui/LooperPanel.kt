@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private val accent = Palette.practice
+private val accent: Color @Composable get() = LocalWidderColors.current.practice
 
 /** Record once, and it repeats: free, or cut on the drums' bar lines and locked to them; then play more on top. */
 @Composable

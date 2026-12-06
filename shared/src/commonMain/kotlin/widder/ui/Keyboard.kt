@@ -94,7 +94,7 @@ private fun Grip(grip: MidiAnalysis.Grip, number: Int?, notation: Notation, low:
     Column(modifier) {
         Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (number != null) Text("$number", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (name != null) Text(name, fontWeight = FontWeight.SemiBold, color = Palette.chords)
+            if (name != null) Text(name, fontWeight = FontWeight.SemiBold, color = LocalWidderColors.current.chords)
             val spelled = notation.copy(spelling = spellingFor(grip.chord))
             Text(
                 grip.pitches.joinToString(" · ") { noteName(it, spelled) },
@@ -128,7 +128,7 @@ private fun isWhite(pitch: Int) = pitch % 12 !in setOf(1, 3, 6, 8, 10)
 
 /** Keys [low]..[high] (whole octaves from C), [pressed] ones coloured; each C is named. */
 @Composable
-fun Piano(pressed: Set<Int>, low: Int, high: Int, modifier: Modifier = Modifier, color: Color = Palette.chords) {
+fun Piano(pressed: Set<Int>, low: Int, high: Int, modifier: Modifier = Modifier, color: Color = LocalWidderColors.current.chords) {
     val measurer = rememberTextMeasurer()
     val outline = Color(0xFF9A9A9A)
     val pressedBlack = lerp(color, Color.Black, 0.25f)

@@ -3,6 +3,8 @@ package widder.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +42,7 @@ fun gradeColor(grade: Grade): Color = when (grade) {
     Grade.EASY -> Palette.easy
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReviewScreen(vm: AppViewModel) {
     val session = vm.review ?: return
@@ -52,23 +55,23 @@ fun ReviewScreen(vm: AppViewModel) {
             Spacer(Modifier.width(8.dp))
         }
         if (card == null) {
-            Finished(vm, session.answered, session.nextDue, Palette.cards)
+            Finished(vm, session.answered, session.nextDue, LocalWidderColors.current.cards)
             return@Column
         }
         Box(Modifier.weight(1f)) {
             Centered {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Panel(Modifier.heightIn(min = 220.dp), padding = 24.dp) {
-                        Side(vm, card.front, card.frontAudio, ClipTarget.StoredCard(card.id, back = false), "review-front")
+                        Side(vm, card.front, card.frontAudio, ClipTarget.StoredCard(card.id, back = false), "review-front", deck.playbackSpeed)
                         if (session.showAnswer) {
                             HorizontalDivider(Modifier.padding(vertical = 22.dp))
-                            Side(vm, card.back, card.backAudio, ClipTarget.StoredCard(card.id, back = true), "review-back")
+                            Side(vm, card.back, card.backAudio, ClipTarget.StoredCard(card.id, back = true), "review-back", deck.playbackSpeed)
                             val label = card.label
                             if (label != null || card.answer.isNotEmpty()) {
                                 Spacer(Modifier.height(16.dp))
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                     if (label != null) {
-                                        Chip(label, Palette.chords, large = true)
+                                        Chip(label, LocalWidderColors.current.chords, large = true)
                                     } else {
                                         ChordChips(vm, vm.tokensOf(card), vm.keyFor(card), large = true, deckId = card.deckId)
                                     }
@@ -91,11 +94,12 @@ fun ReviewScreen(vm: AppViewModel) {
                             }
                         }
                     }
-                    Row(Modifier.padding(top = 8.dp)) {
+                    FlowRow(Modifier.padding(top = 8.dp)) {
                         if (session.undo != null) SmallButton("Rückgängig", vm::undoReview, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SmallButton("Bearbeiten", { vm.editCard(card) }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SmallButton("Aussetzen", vm::suspendReviewCard, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SmallButton("Mischen", vm::shuffle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SpeedButton(deck.playbackSpeed, LocalWidderColors.current.cards) { vm.setDeckSpeed(deck.id, it, replayNow = true) }
                     }
                 }
             }
@@ -120,14 +124,14 @@ fun ReviewScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun Side(vm: AppViewModel, text: String, clip: Clip?, target: ClipTarget, key: String) {
+private fun Side(vm: AppViewModel, text: String, clip: Clip?, target: ClipTarget, key: String, speed: Float) {
     if (text.isNotBlank()) {
         Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
     }
     if (clip != null) {
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            PlayButton(vm.playingKey == key, { vm.play(clip, key) }, Palette.cards, 56.dp)
+            PlayButton(vm.playingKey == key, { vm.play(clip, key, speed) }, LocalWidderColors.current.cards, 56.dp)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(if (clip.isMidi) "MIDI" else "Audio", fontWeight = FontWeight.Medium)
@@ -146,7 +150,7 @@ fun GradeButton(grade: Grade, interval: String?, modifier: Modifier, highlighted
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (highlighted) color else color.copy(alpha = 0.16f),
-            contentColor = if (highlighted) Color.White else color,
+            contentColor = if (highlighted) contrastOn(color) else color,
         ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
     ) {

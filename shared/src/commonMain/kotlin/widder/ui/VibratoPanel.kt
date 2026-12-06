@@ -55,7 +55,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-private val accent = Palette.practice
+private val accent: Color @Composable get() = LocalWidderColors.current.practice
 
 /**
  * A model note to listen to and copy into the microphone. The model is a line (straight, rising,

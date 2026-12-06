@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -32,7 +33,7 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-private val accent = Palette.practice
+private val accent: Color @Composable get() = LocalWidderColors.current.practice
 
 /** Where one sings or plays, over the last seconds, on a piano roll; the drone's notes stand out. */
 @Composable
@@ -102,6 +103,8 @@ private fun PianoRoll(vm: AppViewModel, trace: List<Pair<Float, Float>>, seconds
         hi = lo + 36
     }
     val measurer = rememberTextMeasurer()
+    val accentColor = accent
+    val attemptCol = attemptColor
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val line = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
     val dark = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
@@ -122,9 +125,9 @@ private fun PianoRoll(vm: AppViewModel, trace: List<Pair<Float, Float>>, seconds
             // Black keys a shade darker, like a piano roll.
             if (pc in setOf(1, 3, 6, 8, 10)) drawRect(dark, Offset(left, y(k + 0.5f)), Size(right - left, row))
             val drone = pc in droneClasses
-            drawLine(if (drone) accent.copy(alpha = if (pc == p.root) 0.7f else 0.4f) else line, Offset(left, y(k.toFloat())), Offset(right, y(k.toFloat())), if (drone) 2.dp.toPx() else 1.dp.toPx())
+            drawLine(if (drone) accentColor.copy(alpha = if (pc == p.root) 0.7f else 0.4f) else line, Offset(left, y(k.toFloat())), Offset(right, y(k.toFloat())), if (drone) 2.dp.toPx() else 1.dp.toPx())
             if (drone || (k - lo.toInt()) % every == 0) {
-                val layout = measurer.measure(noteName(k, vm.notation), if (drone) style.copy(color = accent, fontWeight = FontWeight.Bold) else style)
+                val layout = measurer.measure(noteName(k, vm.notation), if (drone) style.copy(color = accentColor, fontWeight = FontWeight.Bold) else style)
                 drawText(layout, topLeft = Offset(left - layout.size.width - 6.dp.toPx(), y(k.toFloat()) - layout.size.height / 2))
             }
         }
@@ -151,9 +154,9 @@ private fun PianoRoll(vm: AppViewModel, trace: List<Pair<Float, Float>>, seconds
             open = true
             last = t to v
         }
-        drawPath(path, attemptColor, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawPath(path, attemptCol, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         visible.lastOrNull { !it.second.isNaN() }?.takeIf { end - it.first < 0.3f && it.second in lo..hi }?.let { (t, v) ->
-            drawCircle(attemptColor, 5.dp.toPx(), Offset(x(t), y(v)))
+            drawCircle(attemptCol, 5.dp.toPx(), Offset(x(t), y(v)))
         }
     }
     if (trace.isEmpty()) {

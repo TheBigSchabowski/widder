@@ -1,6 +1,7 @@
 package widder.desktop
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import widder.core.IncomingFile
 import widder.core.KeyStroke
 import widder.core.PickKind
 import widder.core.Store
+import widder.core.ThemeResolver
 import widder.core.UserDirs
 import widder.ui.App
 import widder.ui.AppViewModel
@@ -100,10 +102,11 @@ fun main() = application {
                 }
             }
         }
+        val dropBorderColor = Color(ThemeResolver.resolve(viewModel.settings.theme, isSystemInDarkTheme()).chords)
         App(
             viewModel,
             Modifier.dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropTarget)
-                .then(if (hovering) Modifier.border(4.dp, Color(0xFF3FB8A6)) else Modifier),
+                .then(if (hovering) Modifier.border(4.dp, dropBorderColor) else Modifier),
         )
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,7 +40,7 @@ import widder.music.TunerReading
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val accent = Palette.practice
+private val accent: Color @Composable get() = LocalWidderColors.current.practice
 
 /** The divisions offered: semitones, quarter, third and eighth tones, and a few other equal temperaments. */
 private val DIVISIONS = listOf(12, 24, 36, 48, 19, 22, 31, 53)

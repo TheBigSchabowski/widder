@@ -3,6 +3,7 @@ package widder.audio
 import widder.music.MidiFile
 import widder.music.Note
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
@@ -23,15 +24,26 @@ object Synth {
     private val harmonics = floatArrayOf(1f, 0.45f, 0.22f, 0.12f, 0.07f, 0.04f)
     private const val RELEASE = 0.25
 
-    fun render(midi: MidiFile, sampleRate: Int = SAMPLE_RATE): Pcm = render(midi.notes, sampleRate)
+    fun render(midi: MidiFile, sampleRate: Int = SAMPLE_RATE, speed: Double = 1.0): Pcm =
+        render(midi.notes, sampleRate, speed)
 
-    fun render(notes: List<Note>, sampleRate: Int = SAMPLE_RATE): Pcm {
-        val length = (notes.maxOfOrNull { it.end } ?: 0.0) + RELEASE + 0.3
+    /**
+     * Renders [notes] at [speed]x tempo without altering any note's pitch frequency.
+     * When [speed] > 1, release and trailing silence are shortened proportionally so fast
+     * flashcard drills end crisply instead of ringing out.
+     */
+    fun render(notes: List<Note>, sampleRate: Int = SAMPLE_RATE, speed: Double = 1.0): Pcm {
+        val s = speed.coerceIn(0.25, 4.0)
+        val scaled = if (abs(s - 1.0) < 1e-4) notes else notes.map { it.copy(start = it.start / s, end = it.end / s) }
+        val speedup = maxOf(1.0, s)
+        val releaseSec = RELEASE / speedup
+        val tailSec = 0.3 / speedup
+        val length = (scaled.maxOfOrNull { it.end } ?: 0.0) + releaseSec + tailSec
         val frames = (length * sampleRate).toInt().coerceAtLeast(1)
         val left = FloatArray(frames)
         val right = FloatArray(frames)
-        for (note in notes) {
-            if (note.channel == 9) drum(note, left, right, sampleRate) else tone(note, left, right, sampleRate)
+        for (note in scaled) {
+            if (note.channel == 9) drum(note, left, right, sampleRate) else tone(note, left, right, sampleRate, releaseSec)
         }
         val peak = Pcm(sampleRate, listOf(left, right)).peak()
         if (peak > 0.95f) {
@@ -44,7 +56,7 @@ object Synth {
         return Pcm(sampleRate, listOf(left, right))
     }
 
-    private fun tone(note: Note, left: FloatArray, right: FloatArray, rate: Int) {
+    private fun tone(note: Note, left: FloatArray, right: FloatArray, rate: Int, releaseSec: Double = RELEASE) {
         val freq = 440.0 * 2.0.pow((note.pitch - 69) / 12.0)
         val amp = 0.16f * (note.velocity / 127f).pow(1.3f)
         // Low notes ring longer, like on a piano.
@@ -54,7 +66,7 @@ object Synth {
         val gr = amp * (1f + pan) * 0.8f
         val start = (note.start * rate).toInt()
         val held = ((note.end - note.start) * rate).toInt().coerceAtLeast(1)
-        val release = (RELEASE * rate).toInt()
+        val release = (releaseSec * rate).toInt().coerceAtLeast(1)
         val end = min(left.size, start + held + release)
         val attack = (0.004 * rate).toInt().coerceAtLeast(1)
         val count = harmonics.indices.count { freq * (it + 1) < rate / 2.2 }

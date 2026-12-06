@@ -84,7 +84,7 @@ fun TrainScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         TopBar(deck.name, vm::back, subtitle = "Richtig ${session.correct} von ${session.answered}") {
             if (session.combo >= 2) Chip("Serie ×${session.combo}", Palette.hard, filled = true)
-            Chip("+${session.gained} XP", Palette.chords)
+            Chip("+${session.gained} XP", LocalWidderColors.current.chords)
             Spacer(Modifier.width(8.dp))
         }
         val round = session.round
@@ -93,7 +93,7 @@ fun TrainScreen(vm: AppViewModel) {
                 vm,
                 session.answered,
                 session.nextDue,
-                Palette.chords,
+                LocalWidderColors.current.chords,
                 extra = if (session.answered > 0) "${session.correct} richtig · +${session.gained} XP" else null,
             )
             return@Column
@@ -134,12 +134,14 @@ private fun Round(vm: AppViewModel, session: TrainSession, round: ChordRound) {
                 Spacer(Modifier.height(8.dp))
                 ListenButton(playing) { vm.replay() }
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SmallButton("Nochmal hören", vm::replay, color = Palette.chords)
+                val speed = vm.deckSpeed(session.deckId)
+                FlowRow(horizontalArrangement = Arrangement.Center) {
+                    SmallButton("Nochmal hören", vm::replay, color = LocalWidderColors.current.chords)
                     SmallButton("Audio bearbeiten", {
                         session.card?.let { vm.openAudioEditor(ClipTarget.StoredCard(it.id, back = false)) }
                     }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SmallButton("Mischen", vm::shuffle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SpeedButton(speed, LocalWidderColors.current.chords) { vm.setDeckSpeed(session.deckId, it, replayNow = true) }
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(
@@ -180,7 +182,7 @@ private fun Round(vm: AppViewModel, session: TrainSession, round: ChordRound) {
                 }
                 if (round.checked && cardLabel != null) {
                     Spacer(Modifier.height(10.dp))
-                    Chip(cardLabel, Palette.chords, large = true)
+                    Chip(cardLabel, LocalWidderColors.current.chords, large = true)
                 }
                 if (round.checked && !round.correct) {
                     Spacer(Modifier.height(14.dp))
@@ -233,7 +235,7 @@ private fun Round(vm: AppViewModel, session: TrainSession, round: ChordRound) {
                     .size(with(density) { drag.tileSize.width.toDp() }, with(density) { drag.tileSize.height.toDp() })
                     .scale(1.08f),
             ) {
-                TileFace(label(dragged), Palette.chords, lifted = true, fill = true)
+                TileFace(label(dragged), LocalWidderColors.current.chords, lifted = true, fill = true)
             }
         }
     }
@@ -253,12 +255,13 @@ private fun resultText(round: ChordRound): String {
 private fun ListenButton(playing: Boolean, onClick: () -> Unit) {
     val pulse = rememberInfiniteTransition()
     val scale by pulse.animateFloat(1f, 1.08f, infiniteRepeatable(tween(600), RepeatMode.Reverse))
+    val chordColor = LocalWidderColors.current.chords
     Box(
         Modifier.size(96.dp).scale(if (playing) scale else 1f).shadow(8.dp, CircleShape).clip(CircleShape)
-            .background(Palette.chords).clickable(onClickLabel = "Anhören", onClick = onClick),
+            .background(chordColor).clickable(onClickLabel = "Anhören", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(if (playing) Glyph.STOP else Glyph.PLAY, Color.White, 44.dp)
+        GlyphIcon(if (playing) Glyph.STOP else Glyph.PLAY, contrastOn(chordColor), 44.dp)
     }
 }
 
@@ -272,18 +275,19 @@ private fun Slot(
     vm: AppViewModel,
     label: (Tile) -> Pair<String, String?>,
 ) {
+    val chordColor = LocalWidderColors.current.chords
     val hovering = drag.tile != null && drag.slotAt(drag.pointer) == index
     val borderColor = when {
         result == true -> Palette.good
         result == false -> Palette.again
-        hovering -> Palette.chords
+        hovering -> chordColor
         else -> MaterialTheme.colorScheme.outline
     }
     Box(
         Modifier.widthIn(min = 84.dp).height(64.dp)
             .onGloballyPositioned { drag.slots[index] = it.boundsInRoot() }
             .clip(RoundedCornerShape(14.dp))
-            .background(if (hovering) Palette.chords.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface)
+            .background(if (hovering) chordColor.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface)
             .border(2.dp, borderColor, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center,
     ) {
@@ -335,7 +339,7 @@ private fun DraggableTile(
             }
             .clickable(enabled = enabled, onClickLabel = if (inSlot) "Zurücklegen" else "Einsetzen") { vm.tapTile(tile) },
     ) {
-        TileFace(label, resultColor ?: Palette.chords, lifted = false, fill = false)
+        TileFace(label, resultColor ?: LocalWidderColors.current.chords, lifted = false, fill = false)
     }
 }
 
@@ -343,6 +347,7 @@ private fun DraggableTile(
 @Composable
 private fun TileFace(label: Pair<String, String?>, color: Color, lifted: Boolean, fill: Boolean) {
     val (text, numeral) = label
+    val onTile = contrastOn(color)
     Box(
         (if (fill) Modifier.fillMaxSize() else Modifier.fillMaxHeight().widthIn(min = 84.dp)).let { if (lifted) it.shadow(10.dp, RoundedCornerShape(14.dp)) else it }
             .clip(RoundedCornerShape(14.dp)).background(color).padding(horizontal = 16.dp),
@@ -350,9 +355,9 @@ private fun TileFace(label: Pair<String, String?>, color: Color, lifted: Boolean
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (numeral != null) {
-                Text(numeral, color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                Text(numeral, color = onTile.copy(alpha = 0.85f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
             }
-            Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (numeral != null) 20.sp else 22.sp, maxLines = 1)
+            Text(text, color = onTile, fontWeight = FontWeight.Bold, fontSize = if (numeral != null) 20.sp else 22.sp, maxLines = 1)
         }
     }
 }
@@ -365,12 +370,13 @@ private fun Actions(vm: AppViewModel, session: TrainSession, round: ChordRound, 
                 round.slots.indices.forEach { round.remove(it) }
                 session.version++
             }, enabled = anyPlaced, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val chordColor = LocalWidderColors.current.chords
             Button(
                 vm::checkRound,
                 Modifier.height(52.dp).widthIn(min = 180.dp),
                 enabled = complete,
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Palette.chords, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = chordColor, contentColor = contrastOn(chordColor)),
             ) { Text("Prüfen", fontWeight = FontWeight.SemiBold) }
         }
         return

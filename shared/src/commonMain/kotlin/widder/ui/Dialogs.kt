@@ -100,6 +100,7 @@ private fun DeckOptionsDialog(vm: AppViewModel, deckId: String) {
     var key by remember { mutableStateOf(deck.key ?: "") }
     var numerals by remember { mutableStateOf(deck.numerals) }
     var shuffle by remember { mutableStateOf(deck.shuffle) }
+    var playbackSpeed by remember { mutableStateOf(deck.playbackSpeed) }
     val tags = remember(deckId) { vm.tagsIn(deckId) }
     var studyTags by remember { mutableStateOf(deck.studyTags.filter { it in tags }) }
     AlertDialog(
@@ -137,6 +138,13 @@ private fun DeckOptionsDialog(vm: AppViewModel, deckId: String) {
                     "Jedes Mal eine neue Reihenfolge, damit du die Klänge lernst und nicht, was nach was kommt",
                     shuffle,
                 ) { shuffle = it }
+                Text("Abspielgeschwindigkeit", style = MaterialTheme.typography.bodyMedium)
+                Choices(widder.core.Deck.SPEED_PRESETS, playbackSpeed, ::formatSpeed) { playbackSpeed = it }
+                Text(
+                    "Ändert nur das Tempo – die Tonhöhe bleibt gleich.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (deck.kind == DeckKind.CHORDS) {
                     Text("Falsche Zusatz-Kacheln im Vorrat: $distractors", style = MaterialTheme.typography.bodyMedium)
                     Slider(distractors.toFloat(), { distractors = it.roundToInt() }, valueRange = 0f..6f, steps = 5)
@@ -168,6 +176,7 @@ private fun DeckOptionsDialog(vm: AppViewModel, deckId: String) {
                         numerals = numerals,
                         shuffle = shuffle,
                         studyTags = studyTags,
+                        playbackSpeed = playbackSpeed,
                     ),
                 )
             }) { Text("Speichern") }

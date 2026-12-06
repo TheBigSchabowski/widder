@@ -1,10 +1,14 @@
 package widder
 
+import kotlinx.serialization.json.Json
 import widder.audio.Effects
 import widder.audio.Pcm
+import widder.audio.PitchTracker
 import widder.audio.Synth
+import widder.audio.TimeStretch
 import widder.audio.Wav
 import widder.core.AudioEdit
+import widder.core.Deck
 import widder.music.Chord
 import widder.music.Midi
 import widder.music.MidiAnalysis
@@ -12,6 +16,7 @@ import widder.music.MidiFile
 import widder.music.Note
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.log2
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -104,5 +109,53 @@ class AudioTest {
         assertEquals(2, pcm.channels.size)
         assertTrue(pcm.peak() > 0.1f)
         assertTrue(pcm.duration > 0.5)
+    }
+
+    private fun centsOff(freq: Float, targetHz: Double = 440.0): Double =
+        1200.0 * abs(log2(freq.toDouble() / targetHz))
+
+    @Test
+    fun midiSpeedChangesDurationWithoutChangingPitch() {
+        val notes = listOf(Note(69, 0.0, 2.0, 100)) // A4 = 440 Hz
+        val normal = Synth.render(notes, speed = 1.0)
+        val fast = Synth.render(notes, speed = 2.0)
+
+        assertTrue(fast.duration < normal.duration * 0.6, "fast=${fast.duration}, normal=${normal.duration}")
+        val tracked = PitchTracker.track(fast.channels[0], fast.sampleRate).filter { !it.isNaN() }
+        assertTrue(tracked.isNotEmpty(), "Expected detectable pitch in sped-up MIDI")
+        val medianHz = tracked.sorted()[tracked.size / 2]
+        assertTrue(centsOff(medianHz) < 15.0, "Pitch drifted to $medianHz Hz (${centsOff(medianHz)} cents)")
+    }
+
+    @Test
+    fun audioTimeStretchChangesDurationWithoutChangingPitch() {
+        val src = sine(2.0) // 440 Hz
+        val unchanged = TimeStretch.stretch(src, 1.0)
+        assertEquals(src.frames, unchanged.frames)
+
+        val fast = TimeStretch.stretch(src, 2.0)
+        assertTrue(abs(fast.duration - 1.0) < 0.05, "fast duration ${fast.duration}")
+        val fastHz = PitchTracker.track(fast.channels[0], fast.sampleRate).filter { !it.isNaN() }
+        assertTrue(fastHz.isNotEmpty())
+        val fastMedian = fastHz.sorted()[fastHz.size / 2]
+        assertTrue(centsOff(fastMedian) < 15.0, "2x pitch drifted to $fastMedian Hz")
+
+        val slow = TimeStretch.stretch(src, 0.75)
+        assertTrue(abs(slow.duration - 2.0 / 0.75) < 0.12, "slow duration ${slow.duration}")
+        val slowHz = PitchTracker.track(slow.channels[0], slow.sampleRate).filter { !it.isNaN() }
+        assertTrue(slowHz.isNotEmpty())
+        val slowMedian = slowHz.sorted()[slowHz.size / 2]
+        assertTrue(centsOff(slowMedian) < 15.0, "0.75x pitch drifted to $slowMedian Hz")
+    }
+
+    @Test
+    fun deckPlaybackSpeedSerializationRoundTripAndDefault() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+        val deck = Deck(id = "d1", name = "Astra Deck", playbackSpeed = 2.0f)
+        val decoded = json.decodeFromString<Deck>(json.encodeToString(deck))
+        assertEquals(2.0f, decoded.playbackSpeed)
+
+        val legacy = json.decodeFromString<Deck>("""{"id":"d2","name":"Alt"}""")
+        assertEquals(1.0f, legacy.playbackSpeed)
     }
 }

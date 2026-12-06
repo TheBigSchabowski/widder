@@ -47,7 +47,7 @@ fun HelpScreen(vm: AppViewModel) {
                     Mode(
                         "Üben",
                         "Stimmgerät wie Choona, auch in Vierteltönen und anderen Mikroton-Teilungen, mit Gitarren-, Bass- und eigenen Stimmungen. Drone auf jedem Grundton (Sinus, Orgel, Fläche, Tanpura), Drums mit 17 Grooves und sechs Drumsets zum Mitspielen, ein Looper (einmal aufnehmen, läuft im Takt der Drums endlos weiter, mit Overdub obendrauf), ein Timer, der nach x Minuten alles ausschaltet – es spielt auch im Hintergrund weiter – und ein Vibrato-Trainer: Linie aus Punkten wie in Reaper (klicken, ziehen, ⇧ für steil, Doppelklick löscht), Vibrato darauf einstellen, anhören und nachmachen – aufgenommen und ausgewertet oder live ohne Aufnahme.",
-                        Palette.practice,
+                        LocalWidderColors.current.practice,
                     )
                     Mode(
                         "Markieren",
@@ -98,7 +98,7 @@ fun HelpScreen(vm: AppViewModel) {
                         KeyRow("E · M", "Audio bearbeiten · mischen")
                         KeyRow("K", "Klaviatur (nach dem Prüfen, bei MIDI)")
                         Spacer(Modifier.height(10.dp))
-                        Text("Üben", fontWeight = FontWeight.SemiBold, color = Palette.practice)
+                        Text("Üben", fontWeight = FontWeight.SemiBold, color = LocalWidderColors.current.practice)
                         KeyRow("Leertaste · D", "Drums · Drone an/aus")
                         KeyRow("T · ↑ ↓", "Tempo tippen · Tempo ±1")
                         KeyRow("V · G", "Vibrato · nur den Ton vorspielen")

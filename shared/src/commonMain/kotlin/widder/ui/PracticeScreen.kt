@@ -30,6 +30,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import widder.audio.Grooves
@@ -41,7 +42,7 @@ import widder.core.PracticeSettings
 import widder.music.Chord
 import kotlin.math.roundToInt
 
-private val accent = Palette.practice
+private val accent: Color @Composable get() = LocalWidderColors.current.practice
 
 @Composable
 fun PracticeScreen(vm: AppViewModel) {

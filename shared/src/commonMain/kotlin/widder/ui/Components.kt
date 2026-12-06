@@ -1,5 +1,6 @@
 package widder.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,11 +23,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,7 +152,7 @@ fun PlayButton(playing: Boolean, onClick: () -> Unit, color: Color, size: Dp = 4
             .clickable(enabled = enabled, onClickLabel = if (playing) "Stopp" else "Abspielen", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(if (playing) Glyph.STOP else Glyph.PLAY, Color.White, size * 0.5f)
+        GlyphIcon(if (playing) Glyph.STOP else Glyph.PLAY, contrastOn(color), size * 0.5f)
     }
 }
 
@@ -158,11 +165,14 @@ fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, colo
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    val colors = LocalWidderColors.current
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        // Disable tonalElevation on translucent panels so surfaceTint does not muddy the glass effect.
+        tonalElevation = if (colors.panelAlpha < 0.99f) 0.dp else 1.dp,
+        border = if (colors.panelBorder.alpha > 0f) BorderStroke(1.dp, colors.panelBorder) else null,
     ) {
         Column(Modifier.padding(padding), content = content)
     }
@@ -213,7 +223,7 @@ fun Chip(text: String, color: Color, filled: Boolean = false, modifier: Modifier
     ) {
         Text(
             text,
-            color = if (filled) Color.White else color,
+            color = if (filled) contrastOn(color) else color,
             style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
         )
@@ -236,4 +246,57 @@ fun formatMinutes(seconds: Int): String = when {
     seconds < 60 -> "$seconds s"
     seconds < 3600 -> "${(seconds + 59) / 60} Min"
     else -> "${seconds / 3600} Std ${(seconds % 3600) / 60} Min"
+}
+
+/** Formats a playback speed factor like `1.0f -> "1×"`, `1.25f -> "1,25×"`, `1.5f -> "1,5×"`. */
+fun formatSpeed(speed: Float): String {
+    val hundredths = (speed * 100f).roundToInt()
+    val whole = hundredths / 100
+    val frac = hundredths % 100
+    return when {
+        frac == 0 -> "${whole}×"
+        frac % 10 == 0 -> "$whole,${frac / 10}×"
+        else -> "$whole,${frac.toString().padStart(2, '0')}×"
+    }
+}
+
+/**
+ * Compact speed selector button with a dropdown of presets (0.5× .. 3×) that changes
+ * playback tempo without altering pitch.
+ */
+@Composable
+fun SpeedButton(speed: Float, color: Color, onPick: (Float) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val active = kotlin.math.abs(speed - 1.0f) >= 0.01f
+    Box {
+        SmallButton(
+            "Tempo ${formatSpeed(speed)}",
+            { open = true },
+            color = if (active) color else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        DropdownMenu(open, { open = false }) {
+            Text(
+                "Tempo (gleiche Tonhöhe)",
+                Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            for (preset in widder.core.Deck.SPEED_PRESETS) {
+                val selected = kotlin.math.abs(speed - preset) < 0.01f
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            formatSpeed(preset),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) color else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onPick(preset)
+                    },
+                )
+            }
+        }
+    }
 }

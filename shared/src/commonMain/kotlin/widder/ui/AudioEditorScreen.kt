@@ -49,14 +49,16 @@ import widder.core.AudioEdit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val accent = Palette.cards
+private val accent: Color @Composable get() = LocalWidderColors.current.cards
 
 @Composable
 fun AudioEditorScreen(vm: AppViewModel) {
     val state = vm.audioEditor ?: return
     val edit = state.edit
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            AppBackdrop()
+            Column(Modifier.fillMaxSize()) {
             TopBar("Schneiden & Effekte", vm::closeAudioEditor, subtitle = state.clip.name) {
                 SmallButton("Speichern", vm::saveAudioEditor, color = accent)
             }
@@ -138,7 +140,7 @@ fun AudioEditorScreen(vm: AppViewModel) {
                         SmallButton("Alles zurücksetzen", { vm.updateEdit(AudioEdit()) }, enabled = !edit.isNeutral, color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.weight(1f))
                         OutlinedButton(vm::closeAudioEditor) { Text("Abbrechen") }
-                        Button(vm::saveAudioEditor, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)) {
+                        Button(vm::saveAudioEditor, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = contrastOn(accent))) {
                             Text("Speichern", fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -151,6 +153,7 @@ fun AudioEditorScreen(vm: AppViewModel) {
                     Spacer(Modifier.height(30.dp))
                 }
             }
+        }
         }
     }
 }
@@ -176,6 +179,8 @@ private fun Waveform(vm: AppViewModel, state: AudioEditorState) {
         (a until b).maxOf { peaks[it] }.coerceAtLeast(1e-4f)
     }
     val gain = Effects.dbToGain(edit.gainDb) * if (edit.normalize) 0.891f / selPeak else 1f
+    val accentColor = accent
+    val playheadColor = LocalWidderColors.current.chords
     val wave = MaterialTheme.colorScheme.onSurface
     val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     var dragging by remember { mutableStateOf<Int?>(null) } // 0 = start, 1 = end
@@ -230,17 +235,17 @@ private fun Waveform(vm: AppViewModel, state: AudioEditorState) {
             drawRect(Color.Black.copy(alpha = 0.18f), Offset.Zero, Size(startX, h))
             drawRect(Color.Black.copy(alpha = 0.18f), Offset(endX, 0f), Size(w - endX, h))
             for (x in listOf(startX, endX)) {
-                drawRect(accent, Offset(x - 1.5f, 0f), Size(3f, h))
-                drawRect(accent, Offset(x - 9f, h / 2 - 22f), Size(18f, 44f))
+                drawRect(accentColor, Offset(x - 1.5f, 0f), Size(3f, h))
+                drawRect(accentColor, Offset(x - 9f, h / 2 - 22f), Size(18f, 44f))
             }
             // Fades as ramps over the waveform.
             val fadeInX = (edit.fadeIn / duration * w).toFloat()
             val fadeOutX = (edit.fadeOut / duration * w).toFloat()
-            if (fadeInX > 0) drawLine(accent.copy(alpha = 0.8f), Offset(startX, h), Offset(startX + fadeInX, 0f), 2f)
-            if (fadeOutX > 0) drawLine(accent.copy(alpha = 0.8f), Offset(endX - fadeOutX, 0f), Offset(endX, h), 2f)
+            if (fadeInX > 0) drawLine(accentColor.copy(alpha = 0.8f), Offset(startX, h), Offset(startX + fadeInX, 0f), 2f)
+            if (fadeOutX > 0) drawLine(accentColor.copy(alpha = 0.8f), Offset(endX - fadeOutX, 0f), Offset(endX, h), 2f)
             head?.let { t ->
                 val x = (t / duration * w).toFloat()
-                drawRect(Palette.chords, Offset(x - 1f, 0f), Size(2.5f, h))
+                drawRect(playheadColor, Offset(x - 1f, 0f), Size(2.5f, h))
             }
         }
     }
@@ -253,7 +258,7 @@ private fun Waveform(vm: AppViewModel, state: AudioEditorState) {
 }
 
 @Composable
-fun LabeledSlider(label: String, value: String, position: Float, range: ClosedFloatingPointRange<Float>, color: Color = accent, onChange: (Float) -> Unit) {
+fun LabeledSlider(label: String, value: String, position: Float, range: ClosedFloatingPointRange<Float>, color: Color = MaterialTheme.colorScheme.primary, onChange: (Float) -> Unit) {
     Column {
         Row {
             Text(label, Modifier.weight(1f))

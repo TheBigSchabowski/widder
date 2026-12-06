@@ -102,6 +102,6 @@ fun AudioDevicesLine(vm: AppViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(8.dp))
-        SmallButton("Ändern", { vm.open(Screen.Settings) }, color = Palette.practice)
+        SmallButton("Ändern", { vm.open(Screen.Settings) }, color = LocalWidderColors.current.practice)
     }
 }
