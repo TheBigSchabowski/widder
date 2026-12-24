@@ -81,18 +81,19 @@ fun Progress.answer(card: Card, grade: Grade, xp: Int, now: Long = currentTimeMi
     val wasNew = (old?.phase ?: Phase.NEW) == Phase.NEW
     val wasReview = old?.phase == Phase.REVIEW
     val key = "$day|${card.deckId}"
-    val stats = days[day] ?: DayStats()
     return copy(
         cards = cards + (card.id to Fsrs.review(old, grade, now)),
         newIntroduced = if (wasNew) newIntroduced + (key to (newIntroduced[key] ?: 0) + 1) else newIntroduced,
         reviewsDone = if (wasReview) reviewsDone + (key to (reviewsDone[key] ?: 0) + 1) else reviewsDone,
-        days = days + (
-            day to stats.copy(
-                reviews = stats.reviews + 1,
-                correct = stats.correct + if (grade != Grade.AGAIN) 1 else 0,
-                xp = stats.xp + xp,
-            )
-            ),
+    ).counted(grade != Grade.AGAIN, xp, now)
+}
+
+/** Counts one answer for the day's statistics, the streak and the XP, without a card behind it. */
+fun Progress.counted(correct: Boolean, xp: Int, now: Long = currentTimeMillis()): Progress {
+    val day = Store.learningDay(now)
+    val stats = days[day] ?: DayStats()
+    return copy(
+        days = days + (day to stats.copy(reviews = stats.reviews + 1, correct = stats.correct + if (correct) 1 else 0, xp = stats.xp + xp)),
         totalXp = totalXp + xp,
     )
 }

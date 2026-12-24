@@ -45,8 +45,14 @@ fun HelpScreen(vm: AppViewModel) {
                         kindColor(DeckKind.CHORDS),
                     )
                     Mode(
+                        "Mind Map",
+                        "Du hörst die I und danach einen zweiten Akkord: die Linie von der I zur richtigen Stufe ziehen oder sie antippen, dann prüfen. " +
+                            "Statt des eingebauten Klangs gehen auch eigene Akkorde, z. B. auf der Gitarre – einmal je Stufe eingespielt.",
+                        kindColor(DeckKind.CHORDS),
+                    )
+                    Mode(
                         "Üben",
-                        "Stimmgerät wie Choona, auch in Vierteltönen und anderen Mikroton-Teilungen, mit Gitarren-, Bass- und eigenen Stimmungen. Drone auf jedem Grundton (Sinus, Orgel, Fläche, Tanpura), Drums mit 17 Grooves und sechs Drumsets zum Mitspielen, ein Looper (einmal aufnehmen, läuft im Takt der Drums endlos weiter, mit Overdub obendrauf), ein Timer, der nach x Minuten alles ausschaltet – es spielt auch im Hintergrund weiter – und ein Vibrato-Trainer: Linie aus Punkten wie in Reaper (klicken, ziehen, ⇧ für steil, Doppelklick löscht), Vibrato darauf einstellen, anhören und nachmachen – aufgenommen und ausgewertet oder live ohne Aufnahme.",
+                        "Stimmgerät wie Choona, auch in Vierteltönen und anderen Mikroton-Teilungen, mit Gitarren-, Bass- und eigenen Stimmungen. Drone auf jedem Grundton (Sinus, Orgel, Fläche, Tanpura), Akkordfolgen zum Mitspielen (Vorlagen von Pop bis Jazz, Zufall oder eigene, in jeder Tonart), Drums mit 17 Grooves und sechs Drumsets zum Mitspielen, ein Looper (einmal aufnehmen, läuft im Takt der Drums endlos weiter, mit Overdub obendrauf), ein Timer, der nach x Minuten alles ausschaltet – es spielt auch im Hintergrund weiter – und ein Vibrato-Trainer: Linie aus Punkten wie in Reaper (klicken, ziehen, ⇧ für steil, Doppelklick löscht), Vibrato darauf einstellen, anhören und nachmachen – aufgenommen und ausgewertet oder live ohne Aufnahme.",
                         LocalWidderColors.current.practice,
                     )
                     Mode(
@@ -98,8 +104,14 @@ fun HelpScreen(vm: AppViewModel) {
                         KeyRow("E · M", "Audio bearbeiten · mischen")
                         KeyRow("K", "Klaviatur (nach dem Prüfen, bei MIDI)")
                         Spacer(Modifier.height(10.dp))
+                        Text("Mind Map", fontWeight = FontWeight.SemiBold, color = kindColor(DeckKind.CHORDS))
+                        KeyRow("Leertaste · R", "nochmal anhören")
+                        KeyRow("Enter", "prüfen, danach weiter")
+                        KeyRow("Leertaste · Enter", "beim Einspielen: fertig, nächster Akkord")
+                        Spacer(Modifier.height(10.dp))
                         Text("Üben", fontWeight = FontWeight.SemiBold, color = LocalWidderColors.current.practice)
                         KeyRow("Leertaste · D", "Drums · Drone an/aus")
+                        KeyRow("A", "Akkordfolge an/aus")
                         KeyRow("T · ↑ ↓", "Tempo tippen · Tempo ±1")
                         KeyRow("V · G", "Vibrato · nur den Ton vorspielen")
                         KeyRow("R · Z", "Vibrato nachmachen (Aufnahme an/aus) · Zufall")

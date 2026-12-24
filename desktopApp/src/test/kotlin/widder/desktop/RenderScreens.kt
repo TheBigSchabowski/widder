@@ -85,6 +85,29 @@ fun main() {
         vm.open(Screen.Settings)
         vm.setAudioDevices("Rubix44", null, 1)
     }
+    // The chord progression: scrolled into view, playing and being edited.
+    for (editing in listOf(false, true)) {
+        render(if (editing) "ueben-akkorde-bearbeiten" else "ueben-akkorde", interact = { scene ->
+            repeat(if (editing) 21 else 19) {
+                scene.sendPointerEvent(
+                    androidx.compose.ui.input.pointer.PointerEventType.Scroll,
+                    androidx.compose.ui.geometry.Offset(700f, 600f),
+                    scrollDelta = androidx.compose.ui.geometry.Offset(0f, 10f),
+                )
+            }
+        }) { vm ->
+            vm.open(Screen.Practice)
+            if (editing) {
+                vm.typeProgression("Am7 | D7 F | Em | %")
+                vm.saveProgression("Meine Strophe")
+                vm.pickStep(1)
+            } else {
+                vm.toggleChords()
+                vm.practiceEngine.prepare(44_100)
+                repeat(400) { vm.practiceEngine.render(FloatArray(512), FloatArray(512), 512) }
+            }
+        }
+    }
     render("ueben-timer") { vm ->
         vm.open(Screen.Practice)
         vm.setStopAfter(10)
@@ -94,7 +117,7 @@ fun main() {
         repeat(60) {
             scene.sendPointerEvent(
                 androidx.compose.ui.input.pointer.PointerEventType.Scroll,
-                androidx.compose.ui.geometry.Offset(300f, 600f),
+                androidx.compose.ui.geometry.Offset(700f, 600f),
                 scrollDelta = androidx.compose.ui.geometry.Offset(0f, 10f),
             )
         }
@@ -118,10 +141,10 @@ fun main() {
     }
     for (dubbing in listOf(false, true)) {
         render(if (dubbing) "ueben-overdub" else "ueben-looper", audio = looping, interact = { scene ->
-            repeat(if (dubbing) 24 else 27) {
+            repeat(if (dubbing) 38 else 40) {
                 scene.sendPointerEvent(
                     androidx.compose.ui.input.pointer.PointerEventType.Scroll,
-                    androidx.compose.ui.geometry.Offset(300f, 600f),
+                    androidx.compose.ui.geometry.Offset(700f, 600f),
                     scrollDelta = androidx.compose.ui.geometry.Offset(0f, 10f),
                 )
             }
@@ -138,7 +161,7 @@ fun main() {
         repeat(60) {
             scene.sendPointerEvent(
                 androidx.compose.ui.input.pointer.PointerEventType.Scroll,
-                androidx.compose.ui.geometry.Offset(300f, 600f),
+                androidx.compose.ui.geometry.Offset(700f, 600f),
                 scrollDelta = androidx.compose.ui.geometry.Offset(0f, 10f),
             )
         }
@@ -165,6 +188,44 @@ fun main() {
         vm.updatePractice { it.copy(division = 24) }
         vm.toggleVibratoDrawing()
         vm.pickLinePoint(3)
+    }
+    // The mind map; playing in records two seconds of sound each time (see looping).
+    fun AppViewModel.playIn(vararg degrees: widder.core.MapDegree) {
+        newMindMapSet()
+        for (d in degrees) {
+            recordMindMap(collection.mindMaps.last().id, listOf(d))
+            stopRecording()
+        }
+    }
+    render("mindmap", audio = looping) { vm ->
+        vm.open(Screen.MindMap)
+        vm.playIn(widder.core.MapDegree.I, widder.core.MapDegree.IV, widder.core.MapDegree.V)
+        vm.back()
+    }
+    render("mindmap-einspielen", audio = looping) { it.playIn(widder.core.MapDegree.I, widder.core.MapDegree.IV, widder.core.MapDegree.V) }
+    render("mindmap-aufnahme", audio = looping) { vm ->
+        vm.newMindMapSet()
+        vm.recordMindMap(vm.collection.mindMaps.last().id, widder.core.MapDegree.entries)
+    }
+    // Drags from the I in the middle straight up to the ii and lets go there.
+    render("mindmap-quiz", interact = { scene ->
+        val phone = scene.constraints.maxWidth == 786
+        val middle = if (phone) androidx.compose.ui.geometry.Offset(393f, 750f) else androidx.compose.ui.geometry.Offset(1100f, 850f)
+        val up = androidx.compose.ui.geometry.Offset(0f, if (phone) -28f else -35f)
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, middle)
+        for (i in 1..10) scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, middle + up * i.toFloat())
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, middle + up * 10f)
+    }) { it.startMindMap() }
+    render("mindmap-falsch") { vm ->
+        vm.startMindMap()
+        vm.chooseMindMap(widder.core.MapDegree.around.first { it != vm.mindMap!!.target })
+        vm.checkMindMap()
+    }
+    render("mindmap-eigene", audio = looping) { vm ->
+        vm.playIn(widder.core.MapDegree.I, widder.core.MapDegree.IV, widder.core.MapDegree.V, widder.core.MapDegree.VI)
+        vm.startMindMap()
+        vm.chooseMindMap(vm.mindMap!!.target)
+        vm.checkMindMap()
     }
     render("stapel-karten") { it.open(Screen.Decks(DeckKind.CARDS)) }
     render("stapel-akkorde") { it.open(Screen.Decks(DeckKind.CHORDS)) }
@@ -321,7 +382,7 @@ fun main() {
         repeat(30) {
             scene.sendPointerEvent(
                 androidx.compose.ui.input.pointer.PointerEventType.Scroll,
-                androidx.compose.ui.geometry.Offset(300f, 600f),
+                androidx.compose.ui.geometry.Offset(700f, 600f),
                 scrollDelta = androidx.compose.ui.geometry.Offset(0f, 10f),
             )
         }

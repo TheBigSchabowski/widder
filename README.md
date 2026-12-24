@@ -68,15 +68,34 @@ Verstanden werden u. a. `m min - moll`, `7 maj7 M7 Δ`, `m7 m7b5 ø dim dim7 aug
 Slash-Akkorde (`C/E`) und deutsche Namen (`H`, `Fis`, `Es`, `As`, `Cism`, `Des-Dur`).
 In den Einstellungen: „Deutsche Notennamen“ (B = Bb).
 
-## Üben: Stimmgerät, Drone, Drums, Looper und Vibrato
+## Mind Map: Welche Stufe folgt auf die I?
 
-Der dritte Weg auf dem Startbildschirm hat keine Karten – nur Begleitung zum Mitspielen. Drone und
+Die I steht in der Mitte, acht Stufen drumherum: ii, iii, IV, iv, V, vi, bVII und vii° – die sieben
+leitereigenen und die beiden geliehenen iv und bVII. Man hört zwei Akkorde, erst die I, dann einen
+zweiten, und zieht die Linie von der I zur richtigen Stufe (Antippen geht auch). Danach klingt
+I → eigene Wahl zum Vergleichen; umentscheiden geht bis zum Prüfen, „Nachschauen“ zeigt die
+Akkordnamen. Zehn Runden, mit XP, Serie und Lernzeit für die Bildbelohnung.
+
+**Klang:** eingebaut (jede Runde eine andere Tonart) oder **selbst eingespielt**, z. B. auf der
+Gitarre. „Eigene Akkorde einspielen“ legt ein Set mit Name und Tonart an; „Alle der Reihe nach
+einspielen“ sagt an, welcher Akkord dran ist, und nimmt einen nach dem anderen auf (Leertaste oder
+Enter = nächster). Widder schneidet die Stille vor und nach dem Akkord weg und gleicht die
+Lautstärke an, damit nichts die Lösung verrät. Einzelne Stufen lassen sich neu aufnehmen,
+nachschneiden oder als Audio-/MIDI-Datei wählen. Gefragt wird nur, was eingespielt ist – die I und
+zwei weitere Stufen reichen. Mehrere Sets (andere Tonart, anderer Sound) sind möglich.
+
+Tasten: Leertaste oder R = nochmal hören, Enter = prüfen/weiter, ⌃B G öffnet die Mind Map.
+
+## Üben: Stimmgerät, Drone, Akkordfolgen, Drums, Looper und Vibrato
+
+Dieser Weg auf dem Startbildschirm hat keine Karten – nur Begleitung zum Mitspielen. Drone und
 Drums laufen unabhängig voneinander (jeweils eigener Play-Knopf) und lassen sich während des
 Spielens umstellen; Wechsel werden weich überblendet.
 
 | Teil | Einstellungen |
 |---|---|
 | **Drone** | Grundton (alle 12), Oktave 1–4, Klang **Sinus / Orgel / Fläche / Tanpura**, Quinte und Oktave dazu, Lautstärke, Stimmton a′ = 432 / 440 / 442 / 443 Hz |
+| **Akkordfolge** | 33 Vorlagen, Zufall oder eigene, alle 12 Tonarten, Akkordfarbe, 6 Rhythmen, Klang **Klavier / Gitarre / Orgel / Fläche**, Bass, Lautstärke (siehe unten) |
 | **Drums** | Tempo 40–240 (Regler, ±1, Tempo tippen), Taktart 4/4 · 3/4 · 2/4 · 6/8, 17 Grooves, Drumset, Metronom-Klick dazu, Lautstärke |
 
 Die Drum-Machine ist die aus [NicheLooper](https://github.com/TheBigSchabowski/NicheLooper):
@@ -89,13 +108,35 @@ BPM in 6/8 zählt Achtel. Drumsets: **Akustik** (die Black-Pearl-Samples aus Nic
 
 Tanpura zupft wie das Original vier Saiten im Kreis: Pa (die Quinte, ohne „Quinte dazu“ die
 Oktave), zweimal das hohe Sa, dann das tiefe Sa. Die Einstellungen bleiben gespeichert, gespielt
-wird nur, solange „Üben“ offen ist. Am Mac/unter Linux: Leertaste = Drums an/aus, D = Drone, T =
+wird nur, solange „Üben“ offen ist. Am Mac/unter Linux: Leertaste = Drums an/aus, D = Drone, A = Akkorde, T =
 Tempo tippen, ↑ ↓ = Tempo, L = Looper, O = Overdub, ⌘Z = letzte Overdub-Schicht weg. Übezeit zählt nicht für die Bildbelohnung.
 
-**Hintergrund und Timer:** Drums, Drone und Loop spielen weiter, wenn man die App verlässt oder
+**Hintergrund und Timer:** Drums, Akkorde, Drone und Loop spielen weiter, wenn man die App verlässt oder
 den Bildschirm ausschaltet (Android: Benachrichtigung „Widder übt“ mit Stopp-Knopf; ein Wisch aus
 den letzten Apps beendet den Ton). Nur das Verlassen von „Üben“ in der App stoppt sie. Der **Timer**
 (5–60 min) schaltet alles aus, gezählt ab dem ersten Ton.
+
+### Akkordfolgen
+
+Begleitung zum Mitspielen und Solieren, auf derselben Taktuhr wie Drums und Looper: Tempo und
+Taktart gelten für alle, Achtel swingen beim Shuffle mit, und ein Loop, der zu den Akkorden
+aufgenommen wird, bleibt an ihnen kleben. Der klingende Akkord leuchtet, darüber stehen seine Töne
+und was als Nächstes kommt; wo eine Skala über die ganze Folge passt, wird sie genannt.
+
+- **Vorlagen:** Pop & Rock, Blues, Jazz, Moll, Modal und Farbig – als Stufen gespeichert, also in
+  jeder Tonart spielbar.
+- **Zufall:** vier Takte in der gewählten Tonart, entlang üblicher Verbindungen, manchmal mit einem
+  geliehenen Akkord. Im Menü daneben gehen auch 2, 8, 12 oder 16 Takte.
+- **Takte je Akkord:** im zweiten Menü ¼, ½, 1, 2 oder 4 Takte für alle Akkorde auf einmal. Sind sie
+  verschieden lang wie im Blues, wird die ganze Folge halb oder doppelt so lang und behält ihre Form.
+- **Bearbeiten:** Akkord antippen, dann ersetzen, verschieben, entfernen oder ¼ bis 4 Takte lang
+  machen. Vorgeschlagen werden die Akkorde der Tonart und Farbtupfer von außerhalb (geliehene Akkorde,
+  Zwischendominanten). Ohne Auswahl wird angehängt.
+- **Eintippen:** `Am | F G | C | %` – `|` trennt Takte, `%` hält den Akkord noch einen Takt, ohne
+  Striche bekommt jeder Akkord einen Takt. Die Tonart erkennt Widder selbst. Mit Namen gespeichert
+  steht die Folge unter „Eigene“.
+- **Akkorde:** wie notiert, Powerchords, Dreiklänge, Septakkorde oder mit None; die Septimen kommen
+  aus der Tonart. Die Umkehrungen sind so gewählt, dass sich von Akkord zu Akkord wenig bewegt.
 
 ### Looper
 
@@ -294,7 +335,7 @@ Editor) – sonst geht das Tippen wie immer durch. Abschaltbar und frei belegbar
 
 **Tastenkürzel (Mac und Linux)** wie in tmux: erst den Prefix **⌃B** (Linux: Strg+B), loslassen, dann eine Taste. Nach dem
 Prefix erscheint unten eine Übersicht aller Tasten (auch anklickbar). Buchstaben sind frei belegbar (Standard: F Flash Cards,
-M Multiple Choice, Y Konfiguration, L Lernen, N Neue Karte, R Aufnehmen, I Importieren, O Stapel
+M Multiple Choice, G Mind Map, Y Konfiguration, L Lernen, N Neue Karte, R Aufnehmen, I Importieren, O Stapel
 öffnen, B Bild, S Einstellungen, H Start, ? Modi & Tasten).
 
 Die Ziffern wählen Stapel: Jeder Stapel trägt vor dem Namen eine Nummer, erst die Flash Cards,
@@ -375,7 +416,7 @@ es bringt seine Java-Laufzeit mit und braucht nur die üblichen X11-, ALSA- und 
 
 Mac: `~/Documents/Widder`, Linux: `Widder` im Dokumente-Ordner (nach XDG, z. B.
 `~/Dokumente/Widder`, sonst `~/Documents/Widder`), Android: App-Speicher.
-`collection.json` (Stapel, Karten, Einstellungen), `progress.json` (Lernstand, XP, Bildbelohnung),
+`collection.json` (Stapel, Karten, Mind-Map-Sets, Einstellungen), `progress.json` (Lernstand, XP, Bildbelohnung),
 `media/` (Audio, MIDI, Bild).
 
 ## Aufbau

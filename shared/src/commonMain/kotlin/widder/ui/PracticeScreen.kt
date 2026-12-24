@@ -47,7 +47,7 @@ private val accent: Color @Composable get() = LocalWidderColors.current.practice
 @Composable
 fun PracticeScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
-        TopBar("Üben", vm::back, subtitle = "Stimmgerät, Visualisieren, Drone, Drums, Looper, Vibrato")
+        TopBar("Üben", vm::back, subtitle = "Stimmgerät, Visualisieren, Drone, Akkordfolge, Drums, Looper, Vibrato")
         Centered {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 AudioDevicesLine(vm)
@@ -55,12 +55,13 @@ fun PracticeScreen(vm: AppViewModel) {
                 TunerPanel(vm)
                 PitchMonitorPanel(vm)
                 DronePanel(vm)
+                ProgressionPanel(vm)
                 DrumPanel(vm)
                 LooperPanel(vm)
                 VibratoPanel(vm)
                 if (vm.platform.keyboard) {
                     Text(
-                        "Leertaste: Drums an/aus · D: Drone an/aus · T: Tempo tippen · ↑ ↓: Tempo · V / G: Vibrato / Ton vorspielen · R: nachmachen · Z: Zufall · L: Looper · O: Overdub",
+                        "Leertaste: Drums an/aus · D: Drone an/aus · A: Akkorde an/aus · T: Tempo tippen · ↑ ↓: Tempo · V / G: Vibrato / Ton vorspielen · R: nachmachen · Z: Zufall · L: Looper · O: Overdub",
                         Modifier.padding(top = 14.dp, start = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -200,7 +201,7 @@ fun ConcertPitch(vm: AppViewModel) {
                 text = value
                 value.replace(',', '.').toDoubleOrNull()?.takeIf { it in 300.0..500.0 }?.let { t -> vm.updatePractice { it.copy(tuning = t) } }
             },
-            Modifier.width(140.dp),
+            Modifier.width(140.dp).noShortcuts(vm),
             singleLine = true,
             suffix = { Text("Hz") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

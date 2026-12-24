@@ -1,5 +1,6 @@
 package widder.audio
 
+import widder.core.ChordSound
 import widder.core.DroneSound
 import widder.core.DrumKit
 import widder.core.PracticeSettings
@@ -20,8 +21,8 @@ class Loop(
 )
 
 /**
- * The practice mode's sound: a drone, a drum machine and a loop, rendered block by block on the audio
- * thread. The UI only swaps [settings] and flips [droneOn] / [drumsOn]; every change is faded, so
+ * The practice mode's sound: a drone, a drum machine, a chord progression and a loop, rendered block by
+ * block on the audio thread. The UI only swaps [settings] and flips [droneOn] / [drumsOn]; every change is faded, so
  * a new root note or tempo never clicks.
  *
  * The drum part is NicheLooper's RhythmSection in Kotlin: the bar clock runs as a phase from 0 to 1,
@@ -33,6 +34,14 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
     @Volatile var drumsOn = false
     @Volatile var loop: Loop? = null
     @Volatile var loopOn = false
+
+    /** The progression to play while [chordsOn]; on the same bar clock as the drums. */
+    @Volatile var chords: ChordTrack? = null
+    @Volatile var chordsOn = false
+
+    /** The chord being played, -1 while there is none; for the UI. */
+    @Volatile var chord = -1
+        private set
 
     /** Where the bar clock stood at the end of the last block. */
     class Clock(
@@ -82,6 +91,19 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
     private var pluckIndex = 0
     private var lfo = 0.0
 
+    // Chord progression.
+    private val chordVoices = ArrayList<ChordVoice>()
+    private var playingTrack: ChordTrack? = null
+    private var chordsRunning = false
+
+    /** The bar the progression's first chord fell on, and the loop it has been playing along with. */
+    private var chordOrigin = 0L
+    private var chordLoop: Loop? = null
+    private var lastSlot = -1
+    private var lastChord = -1
+    private var pickStep = 0
+    private var chordLevel = 0f
+
     private var drumLevel = 0f
     private var droneLevel = 0f
 
@@ -117,6 +139,10 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
         pluckClock = 0
         pluckIndex = 0
         beat = -1
+        chordVoices.clear()
+        chordsRunning = false
+        chordLevel = 0f
+        chord = -1
     }
 
     override fun render(left: FloatArray, right: FloatArray, frames: Int) {
@@ -131,9 +157,10 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
             loopPos = 0.0
         }
         val locked = l != null && l.bars > 0 && loopOn
-        // The bar clock runs for the drums and for a loop locked to it; started anew, it begins on
-        // the loop's first bar, so loop and drums come in together.
-        val running = drums || locked
+        val track = chords.takeIf { chordsOn }
+        // The bar clock runs for the drums, the chords and a loop locked to it; started anew, it begins
+        // on the loop's first bar, so they all come in together.
+        val running = drums || locked || track != null
         if (running && !clockRunning) {
             phase = 0.0
             bars = if (l != null && l.bars > 0) l.origin else 0
@@ -142,14 +169,17 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
         clockRunning = running
         if (!drums) beat = -1
         updateDrone(s)
+        updateChords(track, l.takeIf { locked })
         val smooth = 1f / (0.03f * rate)
         val drumTarget = s.drumVolume.coerceIn(0f, 1f)
         val droneTarget = if (droneOn) s.droneVolume.coerceIn(0f, 1f) else 0f
         val loopTarget = if (loopOn && l != null) s.loopVolume.coerceIn(0f, 1f) else 0f
+        val chordTarget = s.chords.volume.coerceIn(0f, 1f)
         val lfoStep = 2 * PI * 0.13 / rate
         for (i in 0 until frames) {
             if (running) {
                 if (drums && kit != null) tick(groove, kit, s)
+                if (track != null) comp(track, groove, framesPerBar, s)
                 phase += 1.0 / framesPerBar
                 if (phase >= 1.0) {
                     phase -= 1.0
@@ -160,9 +190,10 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
             drumLevel += (drumTarget - drumLevel) * smooth
             droneLevel += (droneTarget - droneLevel) * smooth
             lfo += lfoStep
+            chordLevel += (chordTarget - chordLevel) * smooth
             loopLevel += (loopTarget - loopLevel) * smooth
             val looped = if (l != null && loopLevel > 0.0001f) loopSample(l, locked) * loopLevel else 0f
-            val out = limit(voices() * drumLevel + drone() * droneLevel + looped)
+            val out = limit(voices() * drumLevel + drone() * droneLevel + chordSound() * chordLevel + looped)
             left[i] = out
             right[i] = out
         }
@@ -244,6 +275,100 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
             sum += buf[voicePos[v]] * voiceGain[v]
             voiceGain[v] -= voiceFade[v]
             if (++voicePos[v] >= buf.size || voiceGain[v] <= 0f) voiceKind[v] = -1
+        }
+        return sum
+    }
+
+    // endregion
+
+    // region chords
+
+    /** Switches the progression on and off, and places a new one on the bar clock. */
+    private fun updateChords(track: ChordTrack?, locked: Loop?) {
+        if (track == null) {
+            if (chordsRunning) releaseChords(RELEASE_SECONDS)
+            chordsRunning = false
+            chord = -1
+            return
+        }
+        val before = playingTrack
+        // Another key, colour or voicing keeps its place; other chord lengths start over.
+        val sameShape = before != null && before.starts == track.starts && before.bars == track.bars
+        if (!chordsRunning || !sameShape) {
+            when {
+                // Next to a loop the chords keep to its bars - to where they stood when it was played.
+                locked != null -> if (locked !== chordLoop || !sameShape) chordOrigin = locked.origin
+                else -> chordOrigin = bars
+            }
+            lastChord = -1
+        } else if (before !== track) {
+            lastChord = -1
+        }
+        if (locked != null) chordLoop = locked
+        playingTrack = track
+        chordsRunning = true
+    }
+
+    /** Strikes the chords as the progression and the rhythm have them at this moment of the bar. */
+    private fun comp(track: ChordTrack, groove: Groove, framesPerBar: Double, s: PracticeSettings) {
+        val slot = Comping.slot(phase, s.meter, groove.stepsPerBeat == 3)
+        // Half a frame ahead: a chord that starts on the bar line must not come one frame late by rounding.
+        var at = (bars - chordOrigin + phase + 0.5 / framesPerBar) % track.bars
+        if (at < 0) at += track.bars
+        val index = track.indexAt(at)
+        val changed = index != lastChord
+        if (!changed && slot == lastSlot) return
+        lastSlot = slot
+        val rhythm = s.chords.rhythm
+        val strike = Comping.strike(rhythm, slot, s.meter)
+        if (!changed && strike == Strike.NONE) return
+        val accent = Comping.accent(slot, s.meter)
+        val sound = s.chords.sound
+        val notes = track.notes[index]
+        if (changed || strike == Strike.CHORD) releaseChords(ChordVoice.releaseSeconds(sound))
+        if (changed) {
+            lastChord = index
+            chord = index
+            pickStep = 0
+        }
+        if (changed || slot == 0) track.bass.getOrNull(index)?.let { play(it, 0.21f, sound, 0, s) }
+        if (strike == Strike.NEXT_NOTE) {
+            // Held sounds would pile up into a cluster; plucked ones ring on.
+            if (sound == ChordSound.ORGAN || sound == ChordSound.PAD) releaseChords(ChordVoice.releaseSeconds(sound), above = track.bass.getOrNull(index))
+            play(notes[Comping.picked(pickStep++, notes.size)], 0.2f * (0.7f + 0.3f * accent), sound, 0, s)
+            return
+        }
+        // Strummed: string after string, back up on the off-beats.
+        val spread = if (sound == ChordSound.GUITAR) (0.011 * rate).toInt() else 0
+        val upward = strike == Strike.CHORD && slot % 2 == 1 && s.meter != widder.core.Meter.SIX_EIGHT
+        for ((i, pitch) in notes.withIndex()) {
+            play(pitch, 0.13f * accent, sound, spread * if (upward) notes.lastIndex - i else i, s)
+        }
+    }
+
+    private fun play(pitch: Int, amp: Float, sound: ChordSound, delay: Int, s: PracticeSettings) {
+        while (chordVoices.size >= MAX_CHORD_VOICES) chordVoices.removeAt(0)
+        val table = tables.getValue(
+            when (sound) {
+                ChordSound.ORGAN -> DroneSound.ORGAN
+                ChordSound.PAD -> DroneSound.PAD
+                else -> DroneSound.SINE
+            },
+        )
+        chordVoices += ChordVoice.create(sound, frequency(pitch, s.tuning), amp, rate, delay, table, pitch)
+    }
+
+    private fun releaseChords(seconds: Double, above: Int? = null) {
+        for (v in chordVoices) if (above == null || v.pitch > above) v.release(seconds)
+    }
+
+    private fun chordSound(): Float {
+        var sum = 0f
+        var i = 0
+        while (i < chordVoices.size) {
+            val v = chordVoices[i]
+            sum += v.next()
+            if (v.done) chordVoices.removeAt(i) else i++
         }
         return sum
     }
@@ -397,6 +522,10 @@ class PracticeEngine(private val samples: () -> DrumSamples? = { null }) : LiveS
     companion object {
         private const val MAX_VOICES = 12
         private const val MAX_PLUCKS = 10
+        private const val MAX_CHORD_VOICES = 28
+
+        /** How long the last chord rings when the chords are switched off. */
+        private const val RELEASE_SECONDS = 0.15
         private const val PLUCK_SECONDS = 6.0
         private const val HARMONICS = 14
         private const val TABLE_SIZE = 2048

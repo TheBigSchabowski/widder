@@ -71,7 +71,18 @@ fun HomeScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(18.dp))
                 Paths(vm)
                 Spacer(Modifier.height(14.dp))
-                PracticeCard(vm)
+                val colors = LocalWidderColors.current
+                WayCard(
+                    "Mind Map",
+                    "Von der I aus hören, welche Stufe folgt, und die Linie dorthin ziehen – mit eingebautem Klang oder selbst eingespielten Akkorden.",
+                    colors.chords,
+                ) { vm.open(Screen.MindMap) }
+                Spacer(Modifier.height(14.dp))
+                WayCard(
+                    "Üben",
+                    "Stimmgerät (auch Mikrotöne), Drone, Akkordfolgen, Drums mit 17 Grooves, Looper und ein Vibrato-Trainer.",
+                    colors.practice,
+                ) { vm.open(Screen.Practice) }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         listOfNotNull(
@@ -192,13 +203,12 @@ private fun Paths(vm: AppViewModel) {
     }
 }
 
-/** The third way: no cards, just a drone and drums to play along with. */
+/** The ways without cards: the mind map, and practising with a drone and drums. */
 @Composable
-private fun PracticeCard(vm: AppViewModel) {
+private fun WayCard(title: String, text: String, color: Color, onClick: () -> Unit) {
     val colors = LocalWidderColors.current
-    val color = colors.practice
     Surface(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable { vm.open(Screen.Practice) },
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = minOf(colors.panelAlpha, 0.94f)),
         border = if (colors.panelBorder.alpha > 0f) BorderStroke(1.dp, colors.panelBorder) else null,
@@ -208,11 +218,11 @@ private fun PracticeCard(vm: AppViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(12.dp).clip(CircleShape).background(color))
                     Spacer(Modifier.width(10.dp))
-                    Text("Üben", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Stimmgerät (auch Mikrotöne), Drone, Drums mit 17 Grooves, Looper und ein Vibrato-Trainer.",
+                    text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
