@@ -15,6 +15,8 @@ import widder.core.Clip
 import widder.core.DeckKind
 import widder.core.Grade
 import widder.core.IncomingFile
+import widder.core.MapDegree
+import widder.core.MindMapSet
 import widder.core.PickKind
 import widder.core.Progress
 import widder.core.VibratoSettings
@@ -33,11 +35,18 @@ sealed interface Screen {
     /** Drone, drums and the vibrato trainer. */
     data object Practice : Screen
 
+    /** From the I to the chord one hears: what sounds, then the start. */
+    data object MindMap : Screen
+    data object MindMapQuiz : Screen
+
+    /** Playing in the chords of one [MindMapSet]. */
+    data class MindMapEdit(val setId: String) : Screen
+
     /** One field of the gesture grid, counted row by row. */
     data class EditTile(val index: Int, val learn: Boolean = false) : Screen
 
     /** Screens where the time counts towards the reward picture. */
-    val isStudy: Boolean get() = this is Review || this is Train
+    val isStudy: Boolean get() = this is Review || this is Train || this == MindMapQuiz
 }
 
 /** What the platform does for the app: file dialogs and the microphone permission. */
@@ -87,6 +96,11 @@ sealed interface ClipTarget {
 
     data class Editor(override val back: Boolean) : ClipTarget
     data class StoredCard(val cardId: String, override val back: Boolean) : ClipTarget
+
+    /** One degree of a [MindMapSet]. */
+    data class MindMap(val setId: String, val degree: MapDegree) : ClipTarget {
+        override val back get() = false
+    }
 }
 
 class CardEditor(val original: Card?, val deckId: String, val kind: DeckKind) {
@@ -134,6 +148,29 @@ class TrainSession(val deckId: String, var seed: Int? = null) {
     var nextDue by mutableStateOf<Long?>(null)
 }
 
+/** Ten rounds of the mind map; [set] null = the built-in sound in a new key every round. */
+class MindMapSession(val set: MindMapSet?) {
+    /** The degrees that can be asked and chosen. */
+    val targets: List<MapDegree> = set?.targets ?: MapDegree.around
+
+    var round by mutableIntStateOf(0)
+
+    /** MIDI pitch of the I with the built-in sound, else the set's key. */
+    var tonic by mutableIntStateOf(set?.key ?: 0)
+    var target by mutableStateOf(targets.first())
+    var choice by mutableStateOf<MapDegree?>(null)
+    var checked by mutableStateOf(false)
+
+    /** The chord names are shown before the answer. */
+    var peek by mutableStateOf(false)
+    var answered by mutableIntStateOf(0)
+    var correct by mutableIntStateOf(0)
+    var combo by mutableIntStateOf(0)
+    var gained by mutableIntStateOf(0)
+    var done by mutableStateOf(false)
+    val right: Boolean get() = checked && choice == target
+}
+
 class AudioEditorState(val target: ClipTarget, val clip: Clip, val source: Pcm) {
     var edit by mutableStateOf(clip.edit)
     val peaks: FloatArray = source.peaks(800)
@@ -147,8 +184,11 @@ class AudioEditorState(val target: ClipTarget, val clip: Clip, val source: Pcm) 
     val selectionEnd: Double get() = edit.trimEnd ?: duration
 }
 
-/** [quick]: started from a tile or shortcut; throwing the recording away throws the new card away too. */
-class RecordingState(val target: ClipTarget, val quick: Boolean = false) {
+/**
+ * [quick]: started from a tile or shortcut; throwing the recording away throws the new card away too.
+ * [next]: the degrees of a mind map set still to be recorded after this one, in a row.
+ */
+class RecordingState(val target: ClipTarget, val quick: Boolean = false, val next: List<MapDegree> = emptyList()) {
     var started = 0L
 }
 
@@ -181,7 +221,7 @@ class Confirm(val title: String, val text: String, val action: String, val run: 
 class RewardImages(val sharp: ImageBitmap, val blurred: ImageBitmap)
 
 /** Keys the desktop app forwards while learning. */
-enum class KeyCommand { SPACE, ENTER, ONE, TWO, THREE, FOUR, UNDO, REPLAY, EDIT, KEYBOARD, SHUFFLE, BACKSPACE, ESCAPE, DRONE, TAP, FASTER, SLOWER, VIBRATO, TONE, RANDOM, LOOP, OVERDUB }
+enum class KeyCommand { SPACE, ENTER, ONE, TWO, THREE, FOUR, UNDO, REPLAY, EDIT, KEYBOARD, SHUFFLE, BACKSPACE, ESCAPE, DRONE, TAP, FASTER, SLOWER, VIBRATO, TONE, RANDOM, LOOP, OVERDUB, CHORDS }
 
 /** One go at copying the model vibrato: the pitch as heard while recording, then what was measured. */
 class VibratoTake(val target: VibratoSettings, val tuning: Double, val started: Long) {

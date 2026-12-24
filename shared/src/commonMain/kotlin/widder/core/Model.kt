@@ -1,6 +1,12 @@
 package widder.core
 
 import kotlinx.serialization.Serializable
+import widder.music.Chord
+import widder.music.ChordColor
+import widder.music.ChordStep
+import widder.music.Key
+import widder.music.Progression
+import widder.music.Progressions
 
 /** The two paths from the start screen. */
 @Serializable
@@ -203,6 +209,8 @@ data class Settings(
     val inputChannel: Int = 0,
     /** Customizable theme preset and hex colour overrides. */
     val theme: ThemeSettings = ThemeSettings(),
+    /** The [MindMapSet] the mind map plays; null = the built-in sound. */
+    val mindMapSet: String? = null,
 )
 
 @Serializable
@@ -224,7 +232,40 @@ enum class DrumKit(val label: String) {
 @Serializable
 enum class Meter(val label: String, val beats: Int) { FOUR_FOUR("4/4", 4), THREE_FOUR("3/4", 3), TWO_FOUR("2/4", 2), SIX_EIGHT("6/8", 6) }
 
-/** Practice mode: a drone to play against and a drum machine. */
+@Serializable
+enum class ChordSound(val label: String) { PIANO("Klavier"), GUITAR("Gitarre"), ORGAN("Orgel"), PAD("Fläche") }
+
+/** When the chords of a progression are struck. */
+@Serializable
+enum class ChordRhythm(val label: String) {
+    HELD("Liegend"), BARS("Jeden Takt"), BEATS("Auf die Schläge"), EIGHTHS("Achtel"), OFFBEAT("Synkope"), PICKED("Gezupft")
+}
+
+/** The chord progression in practice mode. */
+@Serializable
+data class ProgressionSettings(
+    /** Pitch class of the tonic, 0 = C. */
+    val tonic: Int = 9,
+    val progression: Progression = Progressions.all.first(),
+    /** The ones the user saved. */
+    val custom: List<Progression> = emptyList(),
+    val color: ChordColor = ChordColor.WRITTEN,
+    val sound: ChordSound = ChordSound.PIANO,
+    val rhythm: ChordRhythm = ChordRhythm.HELD,
+    val bass: Boolean = true,
+    val volume: Float = 0.6f,
+    /** How many bars a random progression gets. */
+    val randomBars: Int = 4,
+) {
+    val key: Key get() = progression.key(tonic)
+
+    /** The steps as they sound, in the chosen colour. */
+    val steps: List<ChordStep> get() = progression.steps.map { color.apply(it, key) }
+
+    val chords: List<Chord> get() = steps.map { it.chord(tonic) }
+}
+
+/** Practice mode: a drone to play against, a drum machine and a chord progression. */
 @Serializable
 data class PracticeSettings(
     /** Pitch class of the drone, 0 = C. */
@@ -260,6 +301,7 @@ data class PracticeSettings(
     val tuner: TunerSettings = TunerSettings(),
     /** How many seconds the pitch picture shows. */
     val monitorSeconds: Int = 10,
+    val chords: ProgressionSettings = ProgressionSettings(),
 ) {
     companion object {
         const val MIN_BPM = 40
@@ -384,6 +426,8 @@ data class Collection(
     val decks: List<Deck> = emptyList(),
     val cards: List<Card> = emptyList(),
     val settings: Settings = Settings(),
+    /** Chords played in for the mind map. */
+    val mindMaps: List<MindMapSet> = emptyList(),
 )
 
 @Serializable

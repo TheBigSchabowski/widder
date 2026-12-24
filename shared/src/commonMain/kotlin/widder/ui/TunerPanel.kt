@@ -207,11 +207,12 @@ private fun CustomTuning(vm: AppViewModel) {
     var name by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     val valid = Tuner.parseStrings(notes) != null
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Text("Eigene Stimmung", Modifier.padding(top = 14.dp, bottom = 6.dp), style = MaterialTheme.typography.bodyMedium)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(name, { name = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Name") })
+        OutlinedTextField(name, { name = it }, Modifier.weight(1f).noShortcuts(vm), singleLine = true, placeholder = { Text("Name") })
         Spacer(Modifier.width(8.dp))
-        OutlinedTextField(notes, { notes = it }, Modifier.weight(2f), singleLine = true, placeholder = { Text("D2 A2 D3 G3 A3 D4") }, isError = notes.isNotBlank() && !valid)
+        OutlinedTextField(notes, { notes = it }, Modifier.weight(2f).noShortcuts(vm), singleLine = true, placeholder = { Text("D2 A2 D3 G3 A3 D4") }, isError = notes.isNotBlank() && !valid)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -224,6 +225,7 @@ private fun CustomTuning(vm: AppViewModel) {
             if (vm.addTuning(name, notes)) {
                 name = ""
                 notes = ""
+                focus.clearFocus()
             }
         }, enabled = valid, color = accent)
     }

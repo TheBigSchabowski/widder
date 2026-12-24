@@ -68,8 +68,8 @@ fun LooperPanel(vm: AppViewModel) {
                 )
                 Text(
                     when (take?.phase) {
-                        null -> if (vm.drumsOn) {
-                            "Im Takt der Drums: der Loop beginnt auf der nächsten Eins und endet auf einer Taktlinie"
+                        null -> if (vm.drumsOn || vm.chordsOn) {
+                            "Im Takt der Drums und Akkorde: der Loop beginnt auf der nächsten Eins und endet auf einer Taktlinie"
                         } else {
                             "Einmal spielen, dann „Loop setzen“ – es wiederholt sich, so lang du gespielt hast"
                         }
@@ -151,7 +151,7 @@ fun TimerPanel(vm: AppViewModel) {
         Spacer(Modifier.height(8.dp))
         Choices(listOf(0, 5, 10, 15, 20, 30, 45, 60), vm.practice.stopAfter, { if (it == 0) "Aus" else "$it min" }, accent, vm::setStopAfter)
         Text(
-            "Drums, Drone und Loop gehen dann aus – auch wenn die App im Hintergrund ist.",
+            "Drums, Akkorde, Drone und Loop gehen dann aus – auch wenn die App im Hintergrund ist.",
             Modifier.padding(top = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

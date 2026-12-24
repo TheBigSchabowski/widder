@@ -24,7 +24,9 @@ import widder.audio.AudioSystem
 import widder.audio.Effects
 import widder.audio.DrumSamples
 import widder.audio.MIDI_EXTENSIONS
+import widder.audio.MindMapAudio
 import widder.audio.Pcm
+import widder.audio.ChordTrack
 import widder.audio.PracticeEngine
 import widder.audio.RenderCache
 import widder.audio.Loop
@@ -52,6 +54,9 @@ import widder.core.DeckKind
 import widder.core.Grade
 import widder.core.GestureTile
 import widder.core.KeyStroke
+import widder.core.MapDegree
+import widder.core.MindMap
+import widder.core.MindMapSet
 import widder.core.IncomingFile
 import widder.core.PickKind
 import widder.core.Progress
@@ -63,11 +68,13 @@ import widder.core.Shortcuts
 import widder.core.TileScope
 import widder.core.Store
 import widder.core.answer
+import widder.core.counted
 import widder.core.currentTimeMillis
 import widder.core.formatTime
 import widder.core.newId
 import widder.core.NumeralMode
 import widder.core.PracticeSettings
+import widder.core.ProgressionSettings
 import widder.core.Bend
 import widder.core.TunerSettings
 import widder.core.VibratoDirection
@@ -75,6 +82,7 @@ import widder.core.VibratoSound
 import widder.core.VibratoSettings
 import widder.music.AnswerParser
 import widder.music.Chord
+import widder.music.ChordStep
 import widder.music.Harmony
 import widder.music.Interval
 import widder.music.Key
@@ -85,6 +93,9 @@ import widder.music.Midi
 import widder.music.MidiAnalysis
 import widder.music.Note
 import widder.music.Notation
+import widder.music.Progression
+import widder.music.Progressions
+import widder.music.spelling
 
 class AppViewModel(
     private val store: Store,
@@ -234,6 +245,7 @@ class AppViewModel(
         if (leaving is Screen.Review) review = null
         if (leaving is Screen.Train) training = null
         if (leaving is Screen.EditCard) editor = null
+        if (leaving == Screen.MindMapQuiz) mindMap = null
         if (leaving == Screen.Practice) stopPractice()
         if (leaving == Screen.Settings) stopInputTest()
         stack = stack.dropLast(1)
@@ -672,6 +684,7 @@ class AppViewModel(
     private fun clipOf(target: ClipTarget): Clip? = when (target) {
         is ClipTarget.Editor -> editor?.clip(target.back)
         is ClipTarget.StoredCard -> collection.cards.firstOrNull { it.id == target.cardId }?.let { if (target.back) it.backAudio else it.frontAudio }
+        is ClipTarget.MindMap -> mindMapSet(target.setId)?.clips?.get(target.degree)
     }
 
     private fun setClip(target: ClipTarget, clip: Clip?) {
@@ -681,10 +694,15 @@ class AppViewModel(
                 val card = collection.cards.firstOrNull { it.id == target.cardId } ?: return
                 replaceCard(if (target.back) card.copy(backAudio = clip, modified = currentTimeMillis()) else card.copy(frontAudio = clip, modified = currentTimeMillis()))
             }
+            is ClipTarget.MindMap -> {
+                val set = mindMapSet(target.setId) ?: return
+                set.clips[target.degree]?.takeIf { it.file != clip?.file }?.let { store.deleteMedia(it.file) }
+                updateMindMapSet(set.copy(clips = if (clip == null) set.clips - target.degree else set.clips + (target.degree to clip)))
+            }
         }
     }
 
-    fun startRecording(target: ClipTarget, quick: Boolean = false) {
+    fun startRecording(target: ClipTarget, quick: Boolean = false, next: List<MapDegree> = emptyList()) {
         audio.player.stop()
         platform.requestMicrophone { granted ->
             if (!granted) {
@@ -693,7 +711,7 @@ class AppViewModel(
                 return@requestMicrophone
             }
             if (audio.recorder.start()) {
-                recording = RecordingState(target, quick).also { it.started = currentTimeMillis() }
+                recording = RecordingState(target, quick, next).also { it.started = currentTimeMillis() }
             } else {
                 toast("Kein Mikrofon gefunden")
                 if (quick) cancelEditor()
@@ -705,6 +723,10 @@ class AppViewModel(
         val state = recording ?: return
         recording = null
         val pcm = audio.recorder.stop()
+        if (state.target is ClipTarget.MindMap) {
+            if (keep) keepMindMapRecording(state, state.target, pcm)
+            return
+        }
         if (!keep || pcm == null || pcm.frames < pcm.sampleRate / 10) {
             // A card that was only opened for this recording goes with it.
             if (state.quick && screen == Screen.EditCard && editor?.let { it.original == null && it.frontAudio == null } == true) cancelEditor()
@@ -723,6 +745,10 @@ class AppViewModel(
         platform.pickFiles(PickKind.AUDIO) { files ->
             val file = files.firstOrNull { it.extension in AUDIO_EXTENSIONS || it.extension in MIDI_EXTENSIONS } ?: return@pickFiles
             val clip = Clip(store.addMedia(file.name, file.bytes), file.name)
+            if (target is ClipTarget.MindMap) {
+                adoptMindMapFile(target, clip)
+                return@pickFiles
+            }
             setClip(target, clip)
             val e = editor
             if (e != null && target is ClipTarget.Editor && e.kind == DeckKind.CHORDS && e.answer.isBlank()) {
@@ -989,6 +1015,174 @@ class AppViewModel(
         val card = session.card ?: return
         val speed = deckSpeed(session.deckId)
         if (session.showAnswer && card.backAudio != null) play(card.backAudio, "review-back", speed) else play(card.frontAudio, "review-front", speed)
+    }
+
+    // endregion
+
+    // region mind map
+
+    var mindMap by mutableStateOf<MindMapSession?>(null)
+        private set
+
+    /** Tells one playback from the next, since tapping bubbles starts them in quick succession. */
+    private var mindMapPlay = 0
+
+    val mindMapPlaying: Boolean get() = playingKey?.startsWith(MINDMAP_KEY) == true
+
+    fun mindMapSet(id: String?): MindMapSet? = collection.mindMaps.firstOrNull { it.id == id }
+
+    /** The set the quiz plays; null = the built-in sound. */
+    val chosenMindMapSet: MindMapSet? get() = mindMapSet(settings.mindMapSet)
+
+    fun chooseMindMapSet(id: String?) = updateSettings { it.copy(mindMapSet = id) }
+
+    /** A new, empty set, opened for playing in. */
+    fun newMindMapSet() {
+        val names = collection.mindMaps.map { it.name }.toSet()
+        val name = generateSequence(1) { it + 1 }.map { if (it == 1) "Meine Akkorde" else "Meine Akkorde $it" }.first { it !in names }
+        val set = MindMapSet(newId(), name, created = currentTimeMillis())
+        saveCollection(collection.copy(mindMaps = collection.mindMaps + set, settings = settings.copy(mindMapSet = set.id)))
+        open(Screen.MindMapEdit(set.id))
+    }
+
+    fun updateMindMapSet(set: MindMapSet) {
+        saveCollection(collection.copy(mindMaps = collection.mindMaps.map { if (it.id == set.id) set else it }))
+    }
+
+    fun deleteMindMapSet(id: String) {
+        val set = mindMapSet(id) ?: return
+        if (screen == Screen.MindMapEdit(id)) leave()
+        set.clips.values.forEach { store.deleteMedia(it.file) }
+        saveCollection(
+            collection.copy(
+                mindMaps = collection.mindMaps.filter { it.id != id },
+                settings = settings.copy(mindMapSet = settings.mindMapSet.takeIf { it != id }),
+            ),
+        )
+    }
+
+    /** Records [degrees] one after the other, each stop starting the next. */
+    fun recordMindMap(setId: String, degrees: List<MapDegree>) {
+        val first = degrees.firstOrNull() ?: return
+        stopAudio()
+        startRecording(ClipTarget.MindMap(setId, first), next = degrees.drop(1))
+    }
+
+    /** Cuts the chord out of the recording by itself: with a guitar in hand nobody wants to trim nine clips. */
+    private fun keepMindMapRecording(state: RecordingState, target: ClipTarget.MindMap, pcm: Pcm?) {
+        val edit = pcm?.let(MindMapAudio::autoCut)
+        if (pcm == null || edit == null) {
+            if (foreground && state.next.isNotEmpty()) recordMindMap(target.setId, listOf(target.degree) + state.next)
+            toast("Nichts gehört – ${target.degree.label} bitte nochmal spielen")
+            return
+        }
+        val name = "${target.degree.label} ${formatTime(currentTimeMillis(), "dd.MM. HH-mm-ss")}.wav"
+        setClip(target, Clip(store.addMedia(name, Wav.write(pcm)), name, edit))
+        // Not when the app was sent to the background, which stops a recording too.
+        if (foreground) recordMindMap(target.setId, state.next)
+    }
+
+    /** A picked file is cut and levelled like a recording. */
+    private fun adoptMindMapFile(target: ClipTarget.MindMap, clip: Clip) {
+        scope.launch {
+            val edit = sourcePcm(clip)?.let { withContext(work) { MindMapAudio.autoCut(it) } }
+            if (edit == null) {
+                store.deleteMedia(clip.file)
+                toast("In „${clip.name}“ ist nichts zu hören")
+            } else {
+                setClip(target, clip.copy(edit = edit))
+            }
+        }
+    }
+
+    fun startMindMap() {
+        val set = chosenMindMapSet
+        if (set != null && !set.playable) {
+            toast("Spiel erst die I und mindestens zwei weitere Stufen ein")
+            return
+        }
+        mindMap = MindMapSession(set)
+        if (screen != Screen.MindMapQuiz) open(Screen.MindMapQuiz)
+        newMindMapRound()
+    }
+
+    private fun newMindMapRound(last: MapDegree? = null) {
+        val session = mindMap ?: return
+        session.target = MindMap.nextTarget(session.targets, last, random)
+        if (session.set == null) session.tonic = MindMap.randomTonic(random)
+        session.choice = null
+        session.checked = false
+        session.peek = false
+        playMindMap(session.target)
+    }
+
+    /** Picks a bubble and plays I → bubble to compare; after checking it only plays. */
+    fun chooseMindMap(degree: MapDegree) {
+        val session = mindMap ?: return
+        if (degree !in session.targets || session.done) return
+        if (!session.checked) session.choice = degree
+        playMindMap(degree)
+    }
+
+    fun checkMindMap() {
+        val session = mindMap ?: return
+        if (session.checked || session.choice == null) return
+        session.checked = true
+        session.answered++
+        if (session.right) {
+            session.correct++
+            session.combo++
+        } else {
+            session.combo = 0
+        }
+        val xp = if (session.right) 10 + 2 * minOf(session.combo, 5) else 3
+        session.gained += xp
+        saveProgress(progress.counted(session.right, xp))
+    }
+
+    fun nextMindMapRound() {
+        val session = mindMap ?: return
+        if (!session.checked) return
+        stopAudio()
+        if (session.round + 1 >= MindMap.ROUNDS) {
+            session.done = true
+            return
+        }
+        session.round++
+        newMindMapRound(session.target)
+    }
+
+    fun replayMindMap() {
+        val session = mindMap ?: return
+        if (session.done) return
+        if (mindMapPlaying && audio.player.isPlaying) stopAudio() else playMindMap(session.target)
+    }
+
+    /** The I, then [degree]. */
+    private fun playMindMap(degree: MapDegree) {
+        val session = mindMap ?: return
+        if (!live) return
+        audio.player.stop()
+        val key = "$MINDMAP_KEY${mindMapPlay++}"
+        playingKey = key
+        scope.launch {
+            val tonic = mindMapChord(session, MapDegree.I)
+            val second = mindMapChord(session, degree)
+            if (playingKey != key) return@launch
+            if (tonic == null || second == null) {
+                playingKey = null
+                toast("Eine Aufnahme aus „${session.set?.name}“ lässt sich nicht abspielen")
+                return@launch
+            }
+            val pcm = withContext(work) { MindMapAudio.sequence(tonic, second) }
+            if (playingKey != key) return@launch
+            audio.player.play(pcm) { scope.launch { if (playingKey == key) playingKey = null } }
+        }
+    }
+
+    private suspend fun mindMapChord(session: MindMapSession, degree: MapDegree): Pcm? {
+        if (session.set != null) return session.set.clips[degree]?.let { renderedPcm(it) }
+        return withContext(work) { Synth.render(degree.pitches(session.tonic).map { Note(it, 0.0, MindMapAudio.BEAT, 90) }) }
     }
 
     // endregion
@@ -1446,7 +1640,7 @@ class AppViewModel(
             TileScope.OFF -> false
             TileScope.HOME -> screen == Screen.Home
             // Text fields and drag & drop need these gestures themselves; the grid editor would trip over itself.
-            TileScope.EVERYWHERE -> screen != Screen.EditCard && screen !is Screen.Train && screen != Screen.Tiles && screen !is Screen.EditTile
+            TileScope.EVERYWHERE -> screen != Screen.EditCard && screen !is Screen.Train && screen != Screen.MindMapQuiz && screen != Screen.Tiles && screen !is Screen.EditTile
         }
     }
 
@@ -1501,6 +1695,7 @@ class AppViewModel(
             ActionKind.OPEN_CARDS -> jumpTo(Screen.Decks(DeckKind.CARDS))
             ActionKind.OPEN_CHORDS -> jumpTo(Screen.Decks(DeckKind.CHORDS))
             ActionKind.OPEN_PRACTICE -> jumpTo(Screen.Practice)
+            ActionKind.OPEN_MINDMAP -> jumpTo(Screen.MindMap)
             ActionKind.DRONE_A_NO_FIFTH -> startDroneANoFifth()
             ActionKind.SETTINGS -> jumpTo(Screen.Settings)
             ActionKind.CONFIG -> actionDeckId()?.let { deckDialog = DeckDialog.Options(it) } ?: jumpTo(Screen.Settings)
@@ -1681,13 +1876,21 @@ class AppViewModel(
         private set
     var drumsOn by mutableStateOf(false)
         private set
+    var chordsOn by mutableStateOf(false)
+        private set
 
     val practiceEngine = PracticeEngine { DrumSamples.load(audio.bundled) }
     private val taps = ArrayDeque<Long>()
 
     fun updatePractice(transform: (PracticeSettings) -> PracticeSettings) {
+        val before = practice.chords
         practice = transform(practice)
         practiceEngine.settings = practice
+        val now = practice.chords
+        if (now.progression.steps != before.progression.steps || now.tonic != before.tonic || now.color != before.color || now.bass != before.bass) {
+            // An emptied progression has nothing left to play.
+            if (now.progression.steps.isEmpty() && chordsOn) toggleChords() else practiceEngine.chords = chordTrack()
+        }
     }
 
     fun toggleDrone() {
@@ -1700,6 +1903,12 @@ class AppViewModel(
         playPractice()
     }
 
+    fun toggleChords() {
+        if (!chordsOn && practice.chords.progression.steps.isEmpty()) return
+        chordsOn = !chordsOn
+        playPractice()
+    }
+
     /**
      * Starts the stream when the first part is switched on and stops it with the last. While it
      * plays, the platform keeps the app alive in the background, and the timer runs.
@@ -1708,8 +1917,10 @@ class AppViewModel(
         practiceEngine.settings = practice
         practiceEngine.droneOn = droneOn
         practiceEngine.drumsOn = drumsOn
+        practiceEngine.chords = chordTrack()
+        practiceEngine.chordsOn = chordsOn
         practiceEngine.loopOn = loopOn
-        val wanted = droneOn || drumsOn || loopOn
+        val wanted = droneOn || drumsOn || chordsOn || loopOn
         if (wanted) stopMeasuringLatency()
         if (wanted && !audio.live.isRunning) {
             audio.player.stop()
@@ -1719,6 +1930,7 @@ class AppViewModel(
                 scope.launch {
                     droneOn = false
                     drumsOn = false
+                    chordsOn = false
                     loopOn = false
                     platform.backgroundAudio(null)
                     toast("Kein Audio-Ausgang verfügbar")
@@ -1737,6 +1949,7 @@ class AppViewModel(
         val recordingLoop = loopTake?.let { it.phase != LoopPhase.READY } == true
         val text = listOfNotNull(
             "Drums ${practice.bpm} BPM".takeIf { drumsOn },
+            "Akkorde in ${practice.chords.key.name(notation)}".takeIf { chordsOn },
             "Drone auf ${Chord.noteName(practice.root, notation)}".takeIf { droneOn },
             when {
                 overdub != null -> "Overdub"
@@ -1748,11 +1961,12 @@ class AppViewModel(
         return text.ifEmpty { null }?.let { BackgroundAudio(it, microphone = overdub != null || recordingLoop) }
     }
 
-    /** Drums, drone and loop off at once: the timer, the notification's stop button. */
+    /** Drums, chords, drone and loop off at once: the timer, the notification's stop button. */
     fun stopPracticeSound() {
         stopOverdub()
         droneOn = false
         drumsOn = false
+        chordsOn = false
         loopOn = false
         playPractice()
     }
@@ -1764,9 +1978,11 @@ class AppViewModel(
         stopVibratoLive()
         stopVibratoRecording(keep = false)
         vibratoTake = null
+        pickedStep = null
         if (loopTake?.phase != LoopPhase.READY) clearLoop()
         droneOn = false
         drumsOn = false
+        chordsOn = false
         loopOn = false
         playPractice()
         if (practice != settings.practice) updateSettings { it.copy(practice = practice) }
@@ -1783,6 +1999,125 @@ class AppViewModel(
     }
 
     // endregion
+
+    // region chord progression
+
+    /** The chord picked for changing; null = the next one is added at the end. */
+    var pickedStep by mutableStateOf<Int?>(null)
+        private set
+
+    private var trackOf: List<Any?>? = null
+    private var track: ChordTrack? = null
+
+    /** The progression for the engine; the same object as long as it sounds the same, so nothing is struck anew. */
+    private fun chordTrack(): ChordTrack? {
+        val c = practice.chords
+        val key = listOf(c.progression.steps, c.key, c.color, c.bass)
+        if (key != trackOf) {
+            trackOf = key
+            track = if (c.progression.steps.isEmpty()) null else ChordTrack.of(c)
+        }
+        return track
+    }
+
+    fun updateChords(transform: (ProgressionSettings) -> ProgressionSettings) = updatePractice { it.copy(chords = transform(it.chords)) }
+
+    /** Notes and degrees named as the progression's key spells them. */
+    val chordNotation: Notation get() = notation.copy(spelling = practice.chords.key.spelling())
+
+    fun chooseProgression(p: Progression) {
+        pickedStep = null
+        updateChords { it.copy(progression = p) }
+    }
+
+    /** A new progression in the same key, its chords as long as they are now. */
+    fun randomProgression() {
+        val c = practice.chords
+        val each = c.progression.stepLength?.takeIf { it in ChordStep.LENGTHS } ?: 1.0
+        chooseProgression(Progressions.random(c.key, random, c.randomBars, each))
+    }
+
+    /** How long random progressions are; throws one together at once unless that would cost the user's unsaved one. */
+    fun setRandomBars(bars: Int) {
+        updateChords { it.copy(randomBars = bars) }
+        val p = practice.chords.progression
+        if (p.name.isEmpty() && p.steps.isNotEmpty()) toast("Gilt ab dem nächsten „Zufall“ – deine Folge bleibt") else randomProgression()
+    }
+
+    /** Every chord [factor] times as long; it stays the same progression. */
+    fun stretchSteps(factor: Double) = updateChords { c -> c.copy(progression = c.progression.stretched(factor) ?: c.progression) }
+
+    fun pickStep(index: Int) {
+        pickedStep = index.takeIf { it != pickedStep }
+    }
+
+    private fun changeSteps(transform: (MutableList<ChordStep>) -> Unit) = updateChords { c ->
+        val p = c.progression
+        val steps = p.steps.toMutableList().also(transform)
+        // A changed ready-made or saved one is a new one until it is saved.
+        c.copy(progression = p.copy(name = if (steps == p.steps) p.name else "", steps = steps))
+    }
+
+    /** Puts [chord] in place of the picked one, or adds it at the end. */
+    fun placeChord(chord: ChordStep) {
+        val picked = pickedStep
+        if (picked == null && practice.chords.progression.steps.size >= MAX_STEPS) {
+            toast("Mehr als $MAX_STEPS Akkorde passen nicht")
+            return
+        }
+        changeSteps { steps -> if (picked != null && picked < steps.size) steps[picked] = chord.copy(bars = steps[picked].bars) else steps += chord }
+    }
+
+    fun setStepLength(bars: Double) {
+        val i = pickedStep ?: return
+        changeSteps { it[i] = it[i].copy(bars = bars) }
+    }
+
+    /** Moves the picked chord one place earlier or later. */
+    fun moveStep(by: Int) {
+        val i = pickedStep ?: return
+        val to = i + by
+        if (to !in practice.chords.progression.steps.indices) return
+        changeSteps { it.add(to, it.removeAt(i)) }
+        pickedStep = to
+    }
+
+    fun removeStep() {
+        val i = pickedStep ?: return
+        changeSteps { it.removeAt(i) }
+        pickedStep = null
+    }
+
+    fun clearSteps() {
+        pickedStep = null
+        changeSteps { it.clear() }
+    }
+
+    /** Takes over chords typed as "Am | F G | C"; false if something in it is no chord. */
+    fun typeProgression(text: String): Boolean {
+        val (tonic, progression) = Progressions.fromText(text, "", settings.germanNotation) ?: return false
+        if (progression.steps.size > MAX_STEPS) return false
+        pickedStep = null
+        updateChords { it.copy(tonic = tonic, progression = progression) }
+        return true
+    }
+
+    /** Keeps the progression among the user's own; the same name replaces the one before. */
+    fun saveProgression(name: String) {
+        val title = name.trim()
+        if (title.isEmpty() || practice.chords.progression.steps.isEmpty()) return
+        updateChords { c ->
+            val p = c.progression.copy(name = title)
+            c.copy(progression = p, custom = c.custom.filter { it.name != title } + p)
+        }
+    }
+
+    fun deleteProgression(p: Progression) = updateChords { c -> c.copy(custom = c.custom - p) }
+
+    // endregion
+
+    /** Text fields that have the focus: while there are any, letters are text and no shortcuts. */
+    var typingFields = 0
 
     // region audio devices
 
@@ -2061,7 +2396,7 @@ class AppViewModel(
             }
             // Read after the microphone is open: its first sample is about now.
             val clock = practiceEngine.clock
-            val sync = Looper.Sync(clock, audio.recorder.sampleRate, practice.loopLatency / 1000.0).takeIf { drumsOn && clock.running }
+            val sync = Looper.Sync(clock, audio.recorder.sampleRate, practice.loopLatency / 1000.0).takeIf { (drumsOn || chordsOn) && clock.running }
             val take = LoopTake(sync, currentTimeMillis())
             loopTake = take
             platform.backgroundAudio(practiceText())
@@ -2560,10 +2895,17 @@ class AppViewModel(
 
     fun onKey(key: KeyCommand): Boolean {
         if (key == KeyCommand.ESCAPE) return back()
+        recording?.takeIf { it.target is ClipTarget.MindMap }?.let {
+            if (key != KeyCommand.SPACE && key != KeyCommand.ENTER) return false
+            // A key held down repeats: it must not rush through the chords still to come.
+            if (currentTimeMillis() - it.started > 400) stopRecording()
+            return true
+        }
         if (screen == Screen.Practice) {
             when (key) {
                 KeyCommand.SPACE -> toggleDrums()
                 KeyCommand.DRONE -> toggleDrone()
+                KeyCommand.CHORDS -> toggleChords()
                 KeyCommand.TAP -> tapTempo()
                 KeyCommand.FASTER -> setBpm(practice.bpm + 1)
                 KeyCommand.SLOWER -> setBpm(practice.bpm - 1)
@@ -2581,6 +2923,18 @@ class AppViewModel(
         if (audioEditor != null) {
             if (key != KeyCommand.SPACE) return false
             previewAudio()
+            return true
+        }
+        mindMap?.takeIf { screen == Screen.MindMapQuiz }?.let { session ->
+            when (key) {
+                KeyCommand.SPACE, KeyCommand.REPLAY -> replayMindMap()
+                KeyCommand.ENTER -> when {
+                    session.done -> startMindMap()
+                    session.checked -> nextMindMapRound()
+                    else -> checkMindMap()
+                }
+                else -> return false
+            }
             return true
         }
         review?.takeIf { screen is Screen.Review }?.let { session ->
@@ -2649,6 +3003,11 @@ class AppViewModel(
 
 /** Overdubs that can be taken back. */
 const val MAX_LOOP_UNDO = 8
+
+/** The longest progression: a chorus of 32 bars with two chords each. */
+const val MAX_STEPS = 64
+
+private const val MINDMAP_KEY = "mindmap:"
 
 const val VIBRATO_KEY = "vibrato"
 const val TONE_KEY = "vibrato-ton"

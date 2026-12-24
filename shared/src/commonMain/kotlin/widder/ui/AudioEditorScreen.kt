@@ -296,6 +296,8 @@ private fun percent(x: Double) = "${(x * 100).roundToInt()} %"
 @Composable
 fun RecordingOverlay(vm: AppViewModel) {
     val state = vm.recording ?: return
+    // A chord for the mind map: which one to play, and the next one straight after it.
+    val chord = state.target as? ClipTarget.MindMap
     var level by remember { mutableStateOf(0f) }
     var seconds by remember { mutableStateOf(0.0) }
     LaunchedEffect(state) {
@@ -311,7 +313,12 @@ fun RecordingOverlay(vm: AppViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GlyphIcon(Glyph.RECORD, Palette.again, 22.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Aufnahme läuft", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(if (chord == null) "Aufnahme läuft" else "Spiel jetzt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                if (chord != null) {
+                    val name = vm.mindMapSet(chord.setId)?.let { chord.degree.chordName(it.key, vm.notation) }
+                    Spacer(Modifier.height(10.dp))
+                    Text("${chord.degree.label}  ·  $name", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = LocalWidderColors.current.chords)
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(formatSeconds(seconds).substringBefore(',') + " s", style = MaterialTheme.typography.displaySmall)
@@ -319,9 +326,9 @@ fun RecordingOverlay(vm: AppViewModel) {
                 ProgressBar(level * 1.4f, if (level > 0.9f) Palette.again else Palette.good, Modifier.fillMaxWidth(), height = 10.dp)
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton({ vm.stopRecording(keep = false) }) { Text("Verwerfen") }
+                    OutlinedButton({ vm.stopRecording(keep = false) }) { Text(if (chord == null) "Verwerfen" else "Abbrechen") }
                     Button({ vm.stopRecording() }, colors = ButtonDefaults.buttonColors(containerColor = Palette.again, contentColor = Color.White)) {
-                        Text("Stopp & schneiden")
+                        Text(if (chord == null) "Stopp & schneiden" else if (state.next.isEmpty()) "Fertig" else "Weiter: ${state.next.first().label}")
                     }
                 }
             }

@@ -45,6 +45,7 @@ import widder.core.ThemeResolver
 import widder.core.UserDirs
 import widder.ui.App
 import widder.ui.AppViewModel
+import widder.ui.ClipTarget
 import widder.ui.KeyCommand
 import widder.ui.PlatformHooks
 import widder.ui.Screen
@@ -157,10 +158,11 @@ private fun handleKey(vm: AppViewModel, event: KeyEvent): Boolean {
     }
     val command = event.isMetaPressed || event.isCtrlPressed
     // Typing in text fields (card editor, search) must not trigger shortcuts.
-    val study = vm.screen is Screen.Review || vm.screen is Screen.Train || vm.screen == Screen.Practice || vm.audioEditor != null
+    val study = vm.screen is Screen.Review || vm.screen is Screen.Train || vm.screen == Screen.Practice || vm.screen == Screen.MindMapQuiz ||
+        vm.audioEditor != null || vm.recording?.target is ClipTarget.MindMap
     val key = when {
         event.key == Key.Escape -> KeyCommand.ESCAPE
-        !study -> null
+        !study || vm.typingFields > 0 -> null
         command && event.key == Key.Z -> KeyCommand.UNDO
         command -> null
         event.key == Key.Spacebar -> KeyCommand.SPACE
@@ -181,6 +183,7 @@ private fun handleKey(vm: AppViewModel, event: KeyEvent): Boolean {
         event.key == Key.Z -> KeyCommand.RANDOM
         event.key == Key.L -> KeyCommand.LOOP
         event.key == Key.O -> KeyCommand.OVERDUB
+        event.key == Key.A -> KeyCommand.CHORDS
         event.key == Key.DirectionUp -> KeyCommand.FASTER
         event.key == Key.DirectionDown -> KeyCommand.SLOWER
         else -> null
