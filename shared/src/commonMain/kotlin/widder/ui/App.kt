@@ -32,6 +32,10 @@ fun App(vm: AppViewModel, modifier: Modifier = Modifier) {
                     Screen.MindMap -> MindMapScreen(vm)
                     Screen.MindMapQuiz -> MindMapQuizScreen(vm)
                     is Screen.MindMapEdit -> MindMapEditScreen(vm, s.setId)
+                    Screen.Notes -> NotesScreen(vm)
+                    Screen.NoteLesson -> NoteLessonScreen(vm)
+                    Screen.NoteSprint -> NoteSprintScreen(vm)
+                    Screen.NoteReader -> NoteReaderScreen(vm)
                     is Screen.EditTile -> EditTileScreen(vm, s.index, s.learn)
                 }
                 AudioEditorScreen(vm)

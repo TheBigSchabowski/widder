@@ -10,6 +10,7 @@ enum class ActionKind(val label: String, val needsDeck: Boolean = false) {
     OPEN_CHORDS("Multiple Choice öffnen"),
     OPEN_PRACTICE("Üben: Drone & Drums"),
     OPEN_MINDMAP("Mind Map öffnen"),
+    OPEN_NOTES("Notenlesen öffnen"),
     /** Starts the Practice screen with an A drone without the fifth playing right away. */
     DRONE_A_NO_FIFTH("Drone auf A (ohne Quinte)"),
     STUDY("Lernen", needsDeck = true),
@@ -121,6 +122,7 @@ object Shortcuts {
         Shortcut('F', Action(ActionKind.OPEN_CARDS)),
         Shortcut('M', Action(ActionKind.OPEN_CHORDS)),
         Shortcut('G', Action(ActionKind.OPEN_MINDMAP)),
+        Shortcut('V', Action(ActionKind.OPEN_NOTES)),
         Shortcut('Y', Action(ActionKind.CONFIG)),
         Shortcut('L', Action(ActionKind.STUDY)),
         Shortcut('N', Action(ActionKind.NEW_CARD)),

@@ -73,6 +73,14 @@ fun HomeScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(14.dp))
                 val colors = LocalWidderColors.current
                 WayCard(
+                    "Notenlesen",
+                    vm.notes.course.next(vm.notes.state)?.let { next ->
+                        if (vm.notes.state.stars.isEmpty()) "Noten lernen wie ein Spiel: kurze Lektionen vom ersten C bis zu Akkorden, Tonarten und Bassschlüssel." else "Weiter mit „${next.title}“ – ${vm.notes.state.stars.size} von ${vm.notes.course.lessons.size} Lektionen geschafft."
+                    } ?: "Alle Lektionen geschafft. Halt es frisch mit Auffrischen und Blitzrunde.",
+                    colors.cards,
+                ) { vm.open(Screen.Notes) }
+                Spacer(Modifier.height(14.dp))
+                WayCard(
                     "Mind Map",
                     "Von der I aus hören, welche Stufe folgt, und die Linie dorthin ziehen – mit eingebautem Klang oder selbst eingespielten Akkorden.",
                     colors.chords,

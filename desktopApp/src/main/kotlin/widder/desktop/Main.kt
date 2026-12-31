@@ -159,7 +159,14 @@ private fun handleKey(vm: AppViewModel, event: KeyEvent): Boolean {
     val command = event.isMetaPressed || event.isCtrlPressed
     // Typing in text fields (card editor, search) must not trigger shortcuts.
     val study = vm.screen is Screen.Review || vm.screen is Screen.Train || vm.screen == Screen.Practice || vm.screen == Screen.MindMapQuiz ||
+        vm.screen.isNotes ||
         vm.audioEditor != null || vm.recording?.target is ClipTarget.MindMap
+    // Reading music: the letters are the notes.
+    if (vm.screen.isNotes && vm.typingFields == 0 && !command && !event.isAltPressed && typed != null &&
+        vm.notes.type(typed, event.isShiftPressed)
+    ) {
+        return true
+    }
     val key = when {
         event.key == Key.Escape -> KeyCommand.ESCAPE
         !study || vm.typingFields > 0 -> null
@@ -186,6 +193,8 @@ private fun handleKey(vm: AppViewModel, event: KeyEvent): Boolean {
         event.key == Key.A -> KeyCommand.CHORDS
         event.key == Key.DirectionUp -> KeyCommand.FASTER
         event.key == Key.DirectionDown -> KeyCommand.SLOWER
+        event.key == Key.DirectionLeft -> KeyCommand.LEFT
+        event.key == Key.DirectionRight -> KeyCommand.RIGHT
         else -> null
     } ?: return false
     return vm.onKey(key)

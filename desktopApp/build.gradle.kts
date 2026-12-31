@@ -86,6 +86,7 @@ tasks.register<JavaExec>("renderScreens") {
     description = "Renders the main screens at phone and desktop size into build/screens."
     classpath = sourceSets["test"].runtimeClasspath
     mainClass = "widder.desktop.RenderScreensKt"
+    (findProperty("only") as String?)?.let { args(it) }
     workingDir = projectDir
 }
 
