@@ -12,6 +12,7 @@ import widder.core.FileStore
 import widder.core.MapDegree
 import widder.core.MindMap
 import widder.core.MindMapSet
+import widder.core.OwnNotes
 import widder.core.Store
 import widder.music.Harmony
 import widder.music.Key
@@ -263,5 +264,137 @@ class MindMapTest {
         assertEquals(10, vm.progress.days[Store.learningDay()]!!.reviews)
         vm.back()
         assertNull(vm.mindMap)
+    }
+
+    private fun AppViewModel.answerRounds(n: Int) = repeat(n) {
+        val session = mindMap!!
+        chooseMindMap(session.target)
+        checkMindMap()
+        nextMindMapRound()
+    }
+
+    @Test
+    fun theKeyCanStay() {
+        val vm = vm()
+        vm.updateSettings { it.copy(mindMapKey = 9) }
+        vm.startMindMap()
+        repeat(5) {
+            assertEquals("A", MapDegree.I.chordName(vm.mindMap!!.tonic, Notation()))
+            vm.answerRounds(1)
+        }
+        vm.updateSettings { it.copy(mindMapKey = null) }
+        vm.startMindMap()
+        val keys = List(9) { vm.mindMap!!.tonic.also { vm.answerRounds(1) } }
+        assertTrue(keys.toSet().size > 2)
+    }
+
+    @Test
+    fun ownNotesAreKept() {
+        val files = Files()
+        val vm = vm(files)
+        val key = OwnNotes.of(MapDegree.V)
+        vm.saveOwnNote(key, "  will nach Hause ")
+        assertEquals("will nach Hause", vm.ownNote(key))
+        assertEquals("will nach Hause", vm(files).ownNote(key))
+        assertEquals("", vm.ownNote(OwnNotes.of(MapDegree.IV)))
+        vm.saveOwnNote(key, " ")
+        assertTrue(key !in vm.collection.ownNotes)
+    }
+
+    @Test
+    fun aRoundTakenBackCountsOnce() {
+        val vm = vm()
+        vm.startMindMap()
+        val s = vm.mindMap!!
+        val target = s.target
+        vm.chooseMindMap(MapDegree.around.first { it != target })
+        vm.checkMindMap()
+        val xp = vm.progress.totalXp
+        vm.onKey(KeyCommand.BACKSPACE)
+        assertFalse(s.checked)
+        assertNull(s.choice)
+        assertEquals(target, s.target)
+        vm.chooseMindMap(target)
+        vm.checkMindMap()
+        assertTrue(s.right)
+        assertEquals(0 to 1, s.correct to s.answered)
+        assertEquals(xp, vm.progress.totalXp)
+        assertEquals(1, s.steps.size)
+        assertFalse(s.steps[0].right)
+        vm.nextMindMapRound()
+        assertEquals(1, s.round)
+        assertFalse(s.counted)
+    }
+
+    @Test
+    fun oldPathsArePlayedAgain() {
+        val vm = vm()
+        vm.startMindMap()
+        val s = vm.mindMap!!
+        vm.onKey(KeyCommand.LEFT)
+        assertNull(s.looking, "nothing to look back at yet")
+        vm.answerRounds(3)
+        val target = s.target
+        val steps = s.steps.toList()
+        vm.onKey(KeyCommand.LEFT)
+        assertEquals(2, s.looking)
+        assertEquals(listOf(MapDegree.I, steps[2].target), s.path)
+        assertEquals(steps[2].tonic, s.home)
+        vm.chooseMindMap(MapDegree.around.first { it != steps[2].target })
+        assertNotNull(s.strayed)
+        assertEquals(0, s.walked)
+        vm.chooseMindMap(steps[2].target)
+        assertTrue(s.arrived)
+        assertNull(s.strayed)
+        vm.onKey(KeyCommand.BACKSPACE)
+        assertFalse(s.arrived)
+        // All in a row, dragging across a wrong bubble does no harm.
+        vm.lookAtMindMapPath()
+        assertEquals(listOf(MapDegree.I) + steps.map { it.target }, s.path)
+        for (step in steps) {
+            vm.walkMindMap(MapDegree.around.first { it != step.target }, soft = true)
+            assertNull(s.strayed)
+            vm.walkMindMap(step.target, soft = true)
+        }
+        assertTrue(s.arrived)
+        vm.walkMindMap(MapDegree.II)
+        assertTrue(s.arrived)
+        // From the whole path one back is the last step alone, one on the first.
+        vm.onKey(KeyCommand.LEFT)
+        assertEquals(2 to false, s.looking to s.whole)
+        vm.lookAtMindMapPath()
+        vm.onKey(KeyCommand.RIGHT)
+        assertEquals(0 to false, s.looking to s.whole)
+        vm.lookAtMindMapPath()
+        // Round and round, and back where one was, with nothing counted.
+        vm.onKey(KeyCommand.ENTER)
+        assertNull(s.looking)
+        vm.onKey(KeyCommand.RIGHT)
+        assertEquals(0, s.looking)
+        repeat(3) { vm.onKey(KeyCommand.RIGHT) }
+        assertNull(s.looking)
+        assertEquals(target, s.target)
+        assertNull(s.choice)
+        assertEquals(3 to 3, s.round to s.answered)
+        // After the last round too.
+        vm.answerRounds(7)
+        assertTrue(s.done)
+        vm.lookAtMindMapPath()
+        assertEquals(11, s.path.size)
+        vm.leaveMindMapPath()
+        assertNull(s.looking)
+        assertTrue(s.done)
+    }
+
+    @Test
+    fun aPathSoundsOnTheBeat() {
+        val chords = List(4) { strum(0.0, 4.0, 0.0) }
+        val pcm = MindMapAudio.sequence(*chords.toTypedArray())
+        assertEquals(3 * MindMapAudio.BEAT + 2.6, pcm.duration, 0.01)
+        for (i in 1..3) {
+            val beat = pcm.frameAt(i * MindMapAudio.BEAT)
+            assertTrue(pcm.peak(beat - 20, beat) < 0.02f)
+            assertTrue(pcm.peak(beat, beat + 200) > 0.2f)
+        }
     }
 }

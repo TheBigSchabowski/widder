@@ -25,9 +25,11 @@ import java.nio.file.Files
 /**
  * Renders the main screens off-screen at phone and desktop size, without opening a window:
  *
- *   ./gradlew :desktopApp:renderScreens     → desktopApp/build/screens/
+ *   ./gradlew :desktopApp:renderScreens                → desktopApp/build/screens/
+ *   ./gradlew :desktopApp:renderScreens -Ponly=noten   only the screens whose name starts like this
  */
-fun main() {
+fun main(args: Array<String>) {
+    val only = args.firstOrNull().orEmpty()
     val out = File("build/screens").apply { mkdirs() }
     val sizes = mapOf("phone" to (393 to 852), "desktop" to (1100 to 820))
 
@@ -50,6 +52,7 @@ fun main() {
     }
 
     fun render(name: String, keys: Boolean = false, audio: widder.audio.AudioSystem = SilentAudio.system, interact: (ImageComposeScene) -> Unit = {}, setup: (AppViewModel) -> Unit) {
+        if (!name.startsWith(only)) return
         for ((label, size) in sizes) {
             val dir = Files.createTempDirectory("widder").toFile()
             val vm = AppViewModel(
@@ -227,6 +230,166 @@ fun main() {
         vm.chooseMindMap(vm.mindMap!!.target)
         vm.checkMindMap()
     }
+    fun AppViewModel.mapRounds(n: Int) {
+        updateSettings { it.copy(mindMapKey = 9) }
+        startMindMap()
+        repeat(n) { i ->
+            val t = mindMap!!.target
+            saveOwnNote(widder.core.OwnNotes.of(t), "Klingt offen, will nach Hause")
+            chooseMindMap(if (i == 1) widder.core.MapDegree.around.first { it != t } else t)
+            checkMindMap()
+            if (i < n - 1) nextMindMapRound()
+        }
+    }
+    render("mindmap-tonart") { vm -> vm.updateSettings { it.copy(mindMapKey = 9) }; vm.saveOwnNote(widder.core.OwnNotes.of(widder.core.MapDegree.V), "Klingt offen, will nach Hause"); vm.open(Screen.MindMap) }
+    render("mindmap-notiz") { it.mapRounds(2) }
+    render("mindmap-weg") { it.mapRounds(2); it.lookMindMap(-1) }
+    fun AppViewModel.bordeaux() = updateSettings { it.copy(theme = it.theme.copy(preset = widder.core.ThemePreset.BORDEAUX)) }
+    render("mindmap-bordeaux-falsch") { it.bordeaux(); it.mapRounds(2) }
+    render("mindmap-bordeaux-weg") { it.bordeaux(); it.mapRounds(5); it.lookAtMindMapPath(); it.walkMindMap(it.mindMap!!.path[1]) }
+    // A real swipe over the map goes to the last exercise, a real drag along its path walks it.
+    var swiped: AppViewModel? = null
+    render("mindmap-wischen", interact = { scene ->
+        val phone = scene.constraints.maxWidth == 786
+        val from = if (phone) androidx.compose.ui.geometry.Offset(200f, 1130f) else androidx.compose.ui.geometry.Offset(500f, 700f)
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, from)
+        for (i in 1..10) scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, from + androidx.compose.ui.geometry.Offset(30f * i, 0f))
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, from + androidx.compose.ui.geometry.Offset(300f, 0f))
+        check(swiped!!.mindMap!!.looking == 1) { "The swipe did not arrive" }
+    }) { swiped = it; it.mapRounds(2) }
+    render("mindmap-ziehen", interact = { scene ->
+        val s = swiped!!.mindMap!!
+        val phone = scene.constraints.maxWidth == 786
+        val middle = if (phone) androidx.compose.ui.geometry.Offset(393f, 897f) else androidx.compose.ui.geometry.Offset(1100f, 852f)
+        val way = (widder.ui.MindMapLayout.center(s.path[1]) - androidx.compose.ui.geometry.Offset(0.5f, 0.5f)) * (if (phone) 722f else 920f)
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, middle)
+        for (i in 1..10) scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, middle + way * (i / 10f))
+        scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, middle + way)
+        check(s.arrived) { "The drag did not arrive" }
+    }) { swiped = it; it.mapRounds(2); it.lookMindMap(-1) }
+    render("mindmap-weg-alle") { vm ->
+        vm.mapRounds(5)
+        vm.lookAtMindMapPath()
+        repeat(2) { vm.walkMindMap(vm.mindMap!!.path[it + 1]) }
+    }
+    // Reading music: the path, one exercise of each kind, right and wrong, and the ends.
+    fun AppViewModel.noteLesson(id: String, find: (widder.core.NoteExercise) -> Boolean = { true }) {
+        notes.start(notes.course.lesson(id)!!)
+        val s = notes.session!!
+        s.index = s.queue.indexOfFirst(find).also { check(it >= 0) { "Nothing like this in $id" } }
+    }
+    fun AppViewModel.donePath(count: Int) = notes.course.lessons.take(count).forEachIndexed { i, l ->
+        notes.start(l)
+        val s = notes.session!!
+        s.queue.clear()
+        s.queue += widder.core.NoteExercise.Info("", "")
+        s.mistakes = i % 4
+        for (item in notes.course.unitOf(l.id)!!.items) s.results[item] = i % 3 != 0
+        notes.next()
+        back()
+    }
+    render("noten-pfad") { it.open(Screen.Notes) }
+    render("noten-pfad-weiter") { it.donePath(8); it.open(Screen.Notes) }
+    render("noten-info") { it.noteLesson("1.2") }
+    render("noten-info-akkorde") { it.noteLesson("5.1") }
+    render("noten-name", keys = true) { it.noteLesson("1.2") { e -> e is widder.core.NoteExercise.Pick && e.score != null } }
+    render("noten-name-falsch") { vm ->
+        vm.noteLesson("2.1") { e -> e is widder.core.NoteExercise.Pick && e.score != null }
+        val e = vm.notes.session!!.exercise as widder.core.NoteExercise.Pick
+        vm.notes.pick(e.options.indices.first { it != e.right })
+    }
+    render("noten-finden") { vm ->
+        vm.noteLesson("1.3") { e -> e is widder.core.NoteExercise.Pick && e.score == null && !e.ear }
+        vm.notes.pick((vm.notes.session!!.exercise as widder.core.NoteExercise.Pick).right)
+    }
+    render("noten-hoeren") { it.noteLesson("2.1") { e -> e is widder.core.NoteExercise.Pick && e.ear } }
+    render("noten-klavier") { it.noteLesson("1.3") { e -> e is widder.core.NoteExercise.Play } }
+    for ((name, id) in listOf("noten-gitarre" to "1.3", "noten-gitarre-tief" to "8.2")) render(name) { vm ->
+        vm.updateSettings { it.copy(noteInstrument = widder.core.NoteInstrument.GUITAR) }
+        vm.noteLesson(id) { e -> e is widder.core.NoteExercise.Play }
+        vm.notes.press(64)
+    }
+    for ((name, id) in listOf("noten-lied" to "7.3", "noten-lied-kreuze" to "10.4", "noten-lied-bass" to "12.4", "noten-lied-achtel" to "8.3", "noten-lied-auftakt" to "9.4")) render(name) { vm ->
+        vm.noteLesson(id) { e -> e is widder.core.NoteExercise.Play }
+        val e = vm.notes.session!!.exercise as widder.core.NoteExercise.Play
+        e.score.events.take(6).forEach { vm.notes.press(it.notes[0].pitch) }
+    }
+    render("noten-setzen") { vm ->
+        vm.noteLesson("5.1") { e -> e is widder.core.NoteExercise.Place }
+        val e = vm.notes.session!!.exercise as widder.core.NoteExercise.Place
+        e.targets.dropLast(1).forEach { vm.notes.place(it.step) }
+        vm.notes.place(e.targets.last().step + 1)
+        vm.notes.checkPlaced()
+    }
+    render("noten-paare") { vm ->
+        vm.noteLesson("1.3") { e -> e is widder.core.NoteExercise.Pairs }
+        vm.notes.pairLeft(0)
+        vm.notes.pairRight(0)
+        vm.notes.pairLeft(1)
+    }
+    render("noten-rhythmus") { it.noteLesson("7.1") { e -> e is widder.core.NoteExercise.Tap } }
+    render("noten-rhythmus-fertig") { vm ->
+        vm.noteLesson("7.1") { e -> e is widder.core.NoteExercise.Tap }
+        val e = vm.notes.session!!.exercise as widder.core.NoteExercise.Tap
+        vm.notes.startTapping()
+        widder.core.RhythmCheck.onsets(e.score, e.bpm).drop(1).forEach { vm.notes.tap(it) }
+        vm.notes.finishTapping()
+    }
+    render("noten-rhythmus-hoeren") { it.noteLesson("7.2") { e -> e is widder.core.NoteExercise.Pick && e.rhythm } }
+    render("noten-akkord") { it.noteLesson("11.2") { e -> e is widder.core.NoteExercise.Pick && e.score != null } }
+    render("noten-akkord-vorzeichen") { it.noteLesson("9.3") }
+    render("noten-tonart") { it.noteLesson("10.3") { e -> e is widder.core.NoteExercise.Pick && e.score != null } }
+    render("noten-bass") { it.noteLesson("12.3") }
+    render("noten-ende") { vm ->
+        vm.noteLesson("1.4")
+        val s = vm.notes.session!!
+        s.queue.clear()
+        s.queue += widder.core.NoteExercise.Info("", "")
+        s.index = 0
+        s.bestCombo = 7
+        vm.notes.next()
+    }
+    render("noten-blitz") { vm -> vm.notes.startSprint(); vm.notes.sprintAnswer(0) }
+    fun AppViewModel.read(id: String, right: Int, mode: widder.core.ReadingMode = widder.core.ReadingMode.NOTES) {
+        updateSettings { it.copy(readingMode = mode) }
+        open(Screen.NoteReader)
+        notes.reader.start((widder.core.ReadingPiece.exercises + widder.core.ReadingPiece.pianoExercises + widder.core.ReadingPiece.songs).first { it.id == id })
+        repeat(right) { notes.reader.press(notes.reader.reading!!.note!!.pitch) }
+    }
+    render("noten-rueckblick") { vm ->
+        // The first lesson that asks for a single thing, opened there.
+        val s = vm.notes.course.units.flatMap { it.lessons }.firstNotNullOf { lesson ->
+            vm.notes.start(lesson)
+            vm.notes.session!!.takeIf { s -> s.queue.any { it.items.size == 1 } }
+        }
+        s.index = s.queue.indexOfFirst { it.items.size == 1 }
+        vm.saveOwnNote(widder.core.OwnNotes.ofItem(s.exercise.items[0]), "Die Linie mit dem Kringel")
+        vm.notes.skip()
+        vm.notes.next()
+        vm.notes.look(-1)
+        vm.notes.skip()
+    }
+    render("noten-blatt-wahl") { it.open(Screen.NoteReader) }
+    render("noten-blatt") { it.read("first", 0) }
+    render("noten-blatt-falsch") { vm ->
+        vm.read("keys", 6)
+        vm.notes.reader.press(vm.notes.reader.reading!!.note!!.pitch - 3)
+    }
+    render("noten-blatt-griff") { vm -> vm.updateSettings { it.copy(readingKeys = true) }; vm.read("neck", 9); vm.notes.reader.reveal() }
+    render("noten-blatt-klavier") { vm -> vm.updateSettings { it.copy(readingKeys = true, readingInstrument = widder.core.NoteInstrument.PIANO) }; vm.read("p-octave", 3) }
+    render("noten-blatt-lied") { it.read("jakob", 20) }
+    render("noten-gehoer") { vm -> vm.read("first", 2, widder.core.ReadingMode.EAR); vm.notes.reader.press(vm.notes.reader.reading!!.note!!.pitch + 1) }
+    render("noten-gehoer-geloest") { it.read("first", 3, widder.core.ReadingMode.EAR) }
+    render("noten-gehoer-lied") { it.read("ode", 3, widder.core.ReadingMode.BOTH) }
+    render("noten-gehoer-noten") { it.read("ode", 10, widder.core.ReadingMode.BOTH) }
+    render("noten-blatt-ende") { vm ->
+        vm.read("thick", 20)
+        vm.notes.reader.press(vm.notes.reader.reading!!.note!!.pitch + 2)
+        vm.notes.reader.press(vm.notes.reader.reading!!.note!!.pitch)
+        vm.notes.reader.reading!!.cents += List(8) { -24 }
+        vm.notes.reader.finish()
+    }
+    render("noten-start") {}
     render("stapel-karten") { it.open(Screen.Decks(DeckKind.CARDS)) }
     render("stapel-akkorde") { it.open(Screen.Decks(DeckKind.CHORDS)) }
     render("uebungen") { it.open(Screen.Browse(it.chordDeck())) }

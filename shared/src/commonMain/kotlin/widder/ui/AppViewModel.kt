@@ -57,6 +57,7 @@ import widder.core.KeyStroke
 import widder.core.MapDegree
 import widder.core.MindMap
 import widder.core.MindMapSet
+import widder.core.MindMapStep
 import widder.core.IncomingFile
 import widder.core.PickKind
 import widder.core.Progress
@@ -207,6 +208,16 @@ class AppViewModel(
         scope.cancel()
     }
 
+    /** Learning to read music. */
+    val notes = NoteTrainer(
+        scope, audio, work, live, random,
+        settings = { settings }, progress = { progress }, save = ::saveProgress, open = ::open, toast = ::toast,
+        microphone = { onResult ->
+            releaseMic()
+            if (audio.recorder.isRecording) toast("Das Mikrofon ist gerade belegt") else platform.requestMicrophone(onResult)
+        },
+    )
+
     // region navigation
 
     fun open(screen: Screen) {
@@ -246,6 +257,7 @@ class AppViewModel(
         if (leaving is Screen.Train) training = null
         if (leaving is Screen.EditCard) editor = null
         if (leaving == Screen.MindMapQuiz) mindMap = null
+        if (leaving.isNotes) notes.close()
         if (leaving == Screen.Practice) stopPractice()
         if (leaving == Screen.Settings) stopInputTest()
         stack = stack.dropLast(1)
@@ -1036,6 +1048,15 @@ class AppViewModel(
 
     fun chooseMindMapSet(id: String?) = updateSettings { it.copy(mindMapSet = id) }
 
+    /** What the user wrote down under [key] (see [widder.core.OwnNotes]); empty if nothing. */
+    fun ownNote(key: String): String = collection.ownNotes[key].orEmpty()
+
+    fun saveOwnNote(key: String, text: String) {
+        val kept = text.trim()
+        if (kept == ownNote(key)) return
+        saveCollection(collection.copy(ownNotes = if (kept.isEmpty()) collection.ownNotes - key else collection.ownNotes + (key to kept)))
+    }
+
     /** A new, empty set, opened for playing in. */
     fun newMindMapSet() {
         val names = collection.mindMaps.map { it.name }.toSet()
@@ -1109,8 +1130,9 @@ class AppViewModel(
     private fun newMindMapRound(last: MapDegree? = null) {
         val session = mindMap ?: return
         session.target = MindMap.nextTarget(session.targets, last, random)
-        if (session.set == null) session.tonic = MindMap.randomTonic(random)
+        if (session.set == null) session.tonic = settings.mindMapKey?.let(MindMap::tonic) ?: MindMap.randomTonic(random)
         session.choice = null
+        session.counted = false
         session.checked = false
         session.peek = false
         playMindMap(session.target)
@@ -1119,6 +1141,10 @@ class AppViewModel(
     /** Picks a bubble and plays I → bubble to compare; after checking it only plays. */
     fun chooseMindMap(degree: MapDegree) {
         val session = mindMap ?: return
+        if (session.looking != null) {
+            walkMindMap(degree)
+            return
+        }
         if (degree !in session.targets || session.done) return
         if (!session.checked) session.choice = degree
         playMindMap(degree)
@@ -1126,8 +1152,12 @@ class AppViewModel(
 
     fun checkMindMap() {
         val session = mindMap ?: return
-        if (session.checked || session.choice == null) return
+        val choice = session.choice
+        if (session.checked || choice == null || session.looking != null) return
         session.checked = true
+        if (session.counted) return
+        session.counted = true
+        session.steps += MindMapStep(session.tonic, session.target, choice)
         session.answered++
         if (session.right) {
             session.correct++
@@ -1142,8 +1172,10 @@ class AppViewModel(
 
     fun nextMindMapRound() {
         val session = mindMap ?: return
-        if (!session.checked) return
+        // Once answered one may go on, also after taking it back or while looking at an old path.
+        if (!session.counted || session.done) return
         stopAudio()
+        session.looking = null
         if (session.round + 1 >= MindMap.ROUNDS) {
             session.done = true
             return
@@ -1154,35 +1186,132 @@ class AppViewModel(
 
     fun replayMindMap() {
         val session = mindMap ?: return
-        if (session.done) return
-        if (mindMapPlaying && audio.player.isPlaying) stopAudio() else playMindMap(session.target)
+        if (session.done && session.looking == null) return
+        when {
+            mindMapPlaying && audio.player.isPlaying -> stopAudio()
+            session.looking != null -> playMindMapPath()
+            else -> playMindMap(session.target)
+        }
+    }
+
+    /** Takes the line away: the round can be tried once more, or the path walked from the start. */
+    fun resetMindMap() {
+        val session = mindMap ?: return
+        if (session.done && session.looking == null) return
+        stopAudio()
+        if (session.looking != null) {
+            session.walked = 0
+            session.strayed = null
+            return
+        }
+        session.choice = null
+        session.checked = false
+        session.peek = false
+        playMindMap(session.target)
+    }
+
+    /**
+     * To the exercise before ([by] = -1) or after: the ones answered lie side by side with the round
+     * at hand (or the result), and after it comes the first again.
+     */
+    fun lookMindMap(by: Int) {
+        val session = mindMap ?: return
+        if (session.steps.isEmpty()) return
+        val now = session.steps.size
+        // The whole path stands where the round at hand does: one back is the last step on its own.
+        val from = if (session.whole) now else session.looking ?: now
+        val at = (from + by).mod(now + 1)
+        showMindMapStep(at.takeIf { it < now }, whole = false)
+    }
+
+    /** All the answers so far as one path. */
+    fun lookAtMindMapPath() {
+        val session = mindMap ?: return
+        if (session.steps.isNotEmpty()) showMindMapStep(session.steps.lastIndex, whole = true)
+    }
+
+    /** Back to the round at hand, or to the result. */
+    fun leaveMindMapPath() = showMindMapStep(null, whole = false)
+
+    private fun showMindMapStep(at: Int?, whole: Boolean) {
+        val session = mindMap ?: return
+        stopAudio()
+        session.looking = at
+        session.whole = whole && at != null
+        session.walked = 0
+        session.strayed = null
+        session.sounding = null
+        if (at != null) playMindMapPath()
+    }
+
+    /** Puts the finger back on the I, which sounds. */
+    fun startMindMapWalk() {
+        val session = mindMap ?: return
+        if (session.looking == null) return
+        session.walked = 0
+        session.strayed = null
+        playMindMapChords(listOf(MapDegree.I), session.home)
+    }
+
+    /** One step along the black path; [soft] = passed while dragging, where a detour is no mistake. */
+    fun walkMindMap(degree: MapDegree, soft: Boolean = false) {
+        val session = mindMap ?: return
+        val path = session.path
+        val next = path.getOrNull(session.walked + 1)
+        if (degree == next) {
+            session.strayed = null
+            session.walked++
+            // Tapped right away, the I has not sounded yet.
+            playMindMapChords(if (session.walked == 1 && !soft) listOf(MapDegree.I, degree) else listOf(degree), session.home)
+        } else if (!soft && path.isNotEmpty()) {
+            session.strayed = degree.takeIf { next != null }
+            if (degree == MapDegree.I || degree in session.targets) playMindMapChords(listOf(degree), session.home)
+        }
+    }
+
+    private fun playMindMapPath() {
+        val session = mindMap ?: return
+        playMindMapChords(session.path, session.home) { session.sounding = it }
     }
 
     /** The I, then [degree]. */
     private fun playMindMap(degree: MapDegree) {
         val session = mindMap ?: return
+        playMindMapChords(listOf(MapDegree.I, degree), session.tonic)
+    }
+
+    /** [degrees] one after the other; [onChord] is told which one sounds, and null at the end. */
+    private fun playMindMapChords(degrees: List<MapDegree>, home: Int, onChord: ((Int?) -> Unit)? = null) {
+        val session = mindMap ?: return
+        session.sounding = null
         if (!live) return
         audio.player.stop()
         val key = "$MINDMAP_KEY${mindMapPlay++}"
         playingKey = key
         scope.launch {
-            val tonic = mindMapChord(session, MapDegree.I)
-            val second = mindMapChord(session, degree)
+            val chords = degrees.map { mindMapChord(session, it, home) }
             if (playingKey != key) return@launch
-            if (tonic == null || second == null) {
+            if (null in chords) {
                 playingKey = null
                 toast("Eine Aufnahme aus „${session.set?.name}“ lässt sich nicht abspielen")
                 return@launch
             }
-            val pcm = withContext(work) { MindMapAudio.sequence(tonic, second) }
+            val pcm = withContext(work) { MindMapAudio.sequence(*chords.filterNotNull().toTypedArray()) }
             if (playingKey != key) return@launch
             audio.player.play(pcm) { scope.launch { if (playingKey == key) playingKey = null } }
+            if (onChord == null) return@launch
+            while (playingKey == key && audio.player.isPlaying) {
+                onChord((audio.player.position() / MindMapAudio.BEAT).toInt().coerceIn(degrees.indices))
+                delay(30)
+            }
+            // Something newer may be sounding by now and has its own say.
+            if (playingKey == key || !mindMapPlaying) onChord(null)
         }
     }
 
-    private suspend fun mindMapChord(session: MindMapSession, degree: MapDegree): Pcm? {
+    private suspend fun mindMapChord(session: MindMapSession, degree: MapDegree, home: Int): Pcm? {
         if (session.set != null) return session.set.clips[degree]?.let { renderedPcm(it) }
-        return withContext(work) { Synth.render(degree.pitches(session.tonic).map { Note(it, 0.0, MindMapAudio.BEAT, 90) }) }
+        return withContext(work) { Synth.render(degree.pitches(home).map { Note(it, 0.0, MindMapAudio.BEAT, 90) }) }
     }
 
     // endregion
@@ -1571,6 +1700,7 @@ class AppViewModel(
         // Practice may play on in the background, where Android can end the app unasked.
         if (practice != settings.practice) updateSettings { it.copy(practice = practice) }
         if (recording != null) stopRecording(keep = true)
+        notes.stopListening()
         stopAudio()
     }
 
@@ -1635,12 +1765,14 @@ class AppViewModel(
     fun tilesActive(): Boolean {
         if (recording != null || audioEditor != null || busy != null || prefixPending || capturingPrefix || showRewardOnly) return false
         if (importPreview != null || pendingImport != null || deckPick != null) return false
+        // Quick taps on the keys and the rhythm pad are no gestures.
+        if (screen.isNotes) return false
         if (learnGrid) return true
         return when (settings.tileScope) {
             TileScope.OFF -> false
             TileScope.HOME -> screen == Screen.Home
             // Text fields and drag & drop need these gestures themselves; the grid editor would trip over itself.
-            TileScope.EVERYWHERE -> screen != Screen.EditCard && screen !is Screen.Train && screen != Screen.MindMapQuiz && screen != Screen.Tiles && screen !is Screen.EditTile
+            TileScope.EVERYWHERE -> screen != Screen.EditCard && screen !is Screen.Train && screen != Screen.MindMapQuiz && !screen.isNotes && screen != Screen.Tiles && screen !is Screen.EditTile
         }
     }
 
@@ -1696,6 +1828,7 @@ class AppViewModel(
             ActionKind.OPEN_CHORDS -> jumpTo(Screen.Decks(DeckKind.CHORDS))
             ActionKind.OPEN_PRACTICE -> jumpTo(Screen.Practice)
             ActionKind.OPEN_MINDMAP -> jumpTo(Screen.MindMap)
+            ActionKind.OPEN_NOTES -> jumpTo(Screen.Notes)
             ActionKind.DRONE_A_NO_FIFTH -> startDroneANoFifth()
             ActionKind.SETTINGS -> jumpTo(Screen.Settings)
             ActionKind.CONFIG -> actionDeckId()?.let { deckDialog = DeckDialog.Options(it) } ?: jumpTo(Screen.Settings)
@@ -2920,6 +3053,7 @@ class AppViewModel(
             }
             return true
         }
+        if (screen.isNotes) return notes.onKey(key)
         if (audioEditor != null) {
             if (key != KeyCommand.SPACE) return false
             previewAudio()
@@ -2928,7 +3062,11 @@ class AppViewModel(
         mindMap?.takeIf { screen == Screen.MindMapQuiz }?.let { session ->
             when (key) {
                 KeyCommand.SPACE, KeyCommand.REPLAY -> replayMindMap()
+                KeyCommand.LEFT -> lookMindMap(-1)
+                KeyCommand.RIGHT -> lookMindMap(1)
+                KeyCommand.BACKSPACE -> resetMindMap()
                 KeyCommand.ENTER -> when {
+                    session.looking != null -> leaveMindMapPath()
                     session.done -> startMindMap()
                     session.checked -> nextMindMapRound()
                     else -> checkMindMap()

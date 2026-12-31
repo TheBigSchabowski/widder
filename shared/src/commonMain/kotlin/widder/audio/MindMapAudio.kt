@@ -32,19 +32,18 @@ object MindMapAudio {
         return AudioEdit(trimStart = start, trimEnd = end.takeIf { it < pcm.duration }, normalize = true, fadeOut = 0.05)
     }
 
-    /** [first], then exactly one [BEAT] later [second]; long chords are faded out. */
-    fun sequence(first: Pcm, second: Pcm): Pcm {
-        val rate = max(first.sampleRate, second.sampleRate)
-        val a = first.resample(rate).toStereo()
-        val b = second.resample(rate).toStereo()
+    /** The [chords], each exactly one [BEAT] after the one before; long ones are faded out. */
+    fun sequence(vararg chords: Pcm): Pcm {
+        val rate = chords.maxOf { it.sampleRate }
+        val all = chords.map { it.resample(rate).toStereo() }
         val beat = (BEAT * rate).roundToInt()
-        val length = beat + min(b.frames, (LAST * rate).roundToInt())
+        val end = beat * all.lastIndex
+        val length = end + min(all.last().frames, (LAST * rate).roundToInt())
         return Pcm(
             rate,
             List(2) { c ->
                 FloatArray(length).also { out ->
-                    copyFaded(a.channels[c], out, 0, beat, rate)
-                    copyFaded(b.channels[c], out, beat, length - beat, rate)
+                    all.forEachIndexed { i, pcm -> copyFaded(pcm.channels[c], out, i * beat, if (i == all.lastIndex) length - end else beat, rate) }
                 }
             },
         )

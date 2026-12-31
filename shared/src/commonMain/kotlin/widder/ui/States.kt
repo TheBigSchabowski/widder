@@ -17,6 +17,7 @@ import widder.core.Grade
 import widder.core.IncomingFile
 import widder.core.MapDegree
 import widder.core.MindMapSet
+import widder.core.MindMapStep
 import widder.core.PickKind
 import widder.core.Progress
 import widder.core.VibratoSettings
@@ -42,11 +43,22 @@ sealed interface Screen {
     /** Playing in the chords of one [MindMapSet]. */
     data class MindMapEdit(val setId: String) : Screen
 
+    /** Reading music: the path of lessons, one lesson, and a minute against the clock. */
+    data object Notes : Screen
+    data object NoteLesson : Screen
+    data object NoteSprint : Screen
+
+    /** Notes to play from the page, on a real guitar. */
+    data object NoteReader : Screen
+
     /** One field of the gesture grid, counted row by row. */
     data class EditTile(val index: Int, val learn: Boolean = false) : Screen
 
     /** Screens where the time counts towards the reward picture. */
-    val isStudy: Boolean get() = this is Review || this is Train || this == MindMapQuiz
+    val isStudy: Boolean get() = this is Review || this is Train || this == MindMapQuiz || isNotes
+
+    /** Reading music: letters are notes there, and quick taps are playing. */
+    val isNotes: Boolean get() = this == NoteLesson || this == NoteSprint || this == NoteReader
 }
 
 /** What the platform does for the app: file dialogs and the microphone permission. */
@@ -169,6 +181,38 @@ class MindMapSession(val set: MindMapSet?) {
     var gained by mutableIntStateOf(0)
     var done by mutableStateOf(false)
     val right: Boolean get() = checked && choice == target
+
+    /** The round was answered before and taken back: another go is for practice and does not count. */
+    var counted by mutableStateOf(false)
+
+    /** What was answered so far, oldest first. */
+    val steps = mutableStateListOf<MindMapStep>()
+
+    /** Set while looking back: the step whose path lies on the map, black, to be played again. */
+    var looking by mutableStateOf<Int?>(null)
+
+    /** While looking back: all the steps as one path instead of a single one. */
+    var whole by mutableStateOf(false)
+
+    /** How far along [path] the user has come; 0 = at the I. */
+    var walked by mutableIntStateOf(0)
+
+    /** The bubble tapped that is not next on the path. */
+    var strayed by mutableStateOf<MapDegree?>(null)
+
+    /** The bubble sounding while the path is played, as a place on it. */
+    var sounding by mutableStateOf<Int?>(null)
+
+    /** The path to play again, from the I; empty while the quiz goes on. */
+    val path: List<MapDegree>
+        get() {
+            val at = looking ?: return emptyList()
+            return listOf(MapDegree.I) + if (whole) steps.map { it.target } else listOf(steps[at].target)
+        }
+
+    /** The I of what is on screen: while looking back, that of the step, and one for the whole path. */
+    val home: Int get() = looking?.let { if (whole) steps.last().tonic else steps[it].tonic } ?: tonic
+    val arrived: Boolean get() = looking != null && walked == path.lastIndex
 }
 
 class AudioEditorState(val target: ClipTarget, val clip: Clip, val source: Pcm) {
@@ -221,7 +265,7 @@ class Confirm(val title: String, val text: String, val action: String, val run: 
 class RewardImages(val sharp: ImageBitmap, val blurred: ImageBitmap)
 
 /** Keys the desktop app forwards while learning. */
-enum class KeyCommand { SPACE, ENTER, ONE, TWO, THREE, FOUR, UNDO, REPLAY, EDIT, KEYBOARD, SHUFFLE, BACKSPACE, ESCAPE, DRONE, TAP, FASTER, SLOWER, VIBRATO, TONE, RANDOM, LOOP, OVERDUB, CHORDS }
+enum class KeyCommand { SPACE, ENTER, ONE, TWO, THREE, FOUR, UNDO, REPLAY, EDIT, KEYBOARD, SHUFFLE, BACKSPACE, ESCAPE, DRONE, TAP, FASTER, SLOWER, VIBRATO, TONE, RANDOM, LOOP, OVERDUB, CHORDS, LEFT, RIGHT }
 
 /** One go at copying the model vibrato: the pitch as heard while recording, then what was measured. */
 class VibratoTake(val target: VibratoSettings, val tuning: Double, val started: Long) {

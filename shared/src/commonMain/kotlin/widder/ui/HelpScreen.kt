@@ -45,9 +45,18 @@ fun HelpScreen(vm: AppViewModel) {
                         kindColor(DeckKind.CHORDS),
                     )
                     Mode(
+                        "Notenlesen",
+                        "Ein Lernpfad mit zwölf Einheiten: Noten benennen, finden, setzen und spielen, Rhythmen tippen, Akkorde und Tonarten vom Blatt lesen, Lieder spielen. " +
+                            "Geantwortet wird auf der Klaviatur oder dem Griffbrett (oben umschalten) – oder mit „Echtes Instrument“ über das Mikrofon. " +
+                            "„Mitspielen“ geht auf deinem echten Instrument: nach Noten, nach Gehör oder erst hören und dann dasselbe nach Noten. Mit jedem richtigen Ton klettert Widder den Berg hoch. " +
+                            "Falsches kommt am Ende der Lektion nochmal und später beim Auffrischen. Wer eine Einheit schon kann, macht direkt ihren Test.",
+                        LocalWidderColors.current.cards,
+                    )
+                    Mode(
                         "Mind Map",
                         "Du hörst die I und danach einen zweiten Akkord: die Linie von der I zur richtigen Stufe ziehen oder sie antippen, dann prüfen. " +
-                            "Statt des eingebauten Klangs gehen auch eigene Akkorde, z. B. auf der Gitarre – einmal je Stufe eingespielt.",
+                            "Statt des eingebauten Klangs gehen auch eigene Akkorde, z. B. auf der Gitarre – einmal je Stufe eingespielt. Die Tonart kann fest bleiben, und zu jeder Stufe gibt es Platz für eigene Notizen. " +
+                            "Wischen (oder ← →) führt zu den bisherigen Übungen: Ihr Weg wird schwarz und lässt sich nachspielen, einzeln oder alle hintereinander.",
                         kindColor(DeckKind.CHORDS),
                     )
                     Mode(
@@ -104,9 +113,20 @@ fun HelpScreen(vm: AppViewModel) {
                         KeyRow("E · M", "Audio bearbeiten · mischen")
                         KeyRow("K", "Klaviatur (nach dem Prüfen, bei MIDI)")
                         Spacer(Modifier.height(10.dp))
+                        Text("Notenlesen", fontWeight = FontWeight.SemiBold, color = LocalWidderColors.current.cards)
+                        KeyRow("C D E F G A B/H", "Note benennen oder spielen, mit ⇧ als Kreuz")
+                        KeyRow("1 2 3 4", "Antwort wählen")
+                        KeyRow("Leertaste", "nochmal hören · Rhythmus tippen")
+                        KeyRow("Enter", "prüfen, danach weiter")
+                        KeyRow("← →", "zu früheren Übungen und zurück")
+                        KeyRow("⌫", "Antwort zurücksetzen, beim Mitspielen von vorn")
+                        KeyRow("Leertaste · R", "Mitspielen: Hilfe oder nochmal hören · anhören")
+                        Spacer(Modifier.height(10.dp))
                         Text("Mind Map", fontWeight = FontWeight.SemiBold, color = kindColor(DeckKind.CHORDS))
                         KeyRow("Leertaste · R", "nochmal anhören")
                         KeyRow("Enter", "prüfen, danach weiter")
+                        KeyRow("← →", "frühere Übungen als schwarzer Weg zum Nachspielen")
+                        KeyRow("⌫", "Runde oder Weg zurücksetzen")
                         KeyRow("Leertaste · Enter", "beim Einspielen: fertig, nächster Akkord")
                         Spacer(Modifier.height(10.dp))
                         Text("Üben", fontWeight = FontWeight.SemiBold, color = LocalWidderColors.current.practice)

@@ -64,6 +64,17 @@ data class MindMapSet(
     val playable: Boolean get() = MapDegree.I in clips && targets.size >= 2
 }
 
+/** One exercise of the mind map that was answered, to look at and play again. */
+data class MindMapStep(val tonic: Int, val target: MapDegree, val choice: MapDegree) {
+    val right: Boolean get() = target == choice
+}
+
+/** Under which key the user's own notes are kept. */
+object OwnNotes {
+    fun of(degree: MapDegree) = "map:${degree.name}"
+    fun ofItem(item: String) = "note:$item"
+}
+
 object MindMap {
     const val ROUNDS = 10
 
@@ -72,5 +83,8 @@ object MindMap {
         (targets.filter { it != last }.ifEmpty { targets }).random(random)
 
     /** The I of a round with the built-in sound: C3 to B3, as a MIDI pitch. */
-    fun randomTonic(random: Random): Int = 48 + random.nextInt(12)
+    fun randomTonic(random: Random): Int = tonic(random.nextInt(12))
+
+    /** The I in the [key] chosen, a pitch class. */
+    fun tonic(key: Int): Int = 48 + key.mod(12)
 }

@@ -68,6 +68,44 @@ Verstanden werden u. a. `m min - moll`, `7 maj7 M7 Δ`, `m7 m7b5 ø dim dim7 aug
 Slash-Akkorde (`C/E`) und deutsche Namen (`H`, `Fis`, `Es`, `As`, `Cism`, `Des-Dur`).
 In den Einstellungen: „Deutsche Notennamen“ (B = Bb).
 
+## Notenlesen
+
+Ein Lernpfad wie in einem Sprachlern-Spiel, für alle, die Akkorde hören und benennen, aber keine Noten lesen
+können: 12 Einheiten mit 56 kurzen Lektionen, jede Einheit endet mit einem Test. Wer eine Einheit schon
+kann, macht direkt ihren Test (drei Fehler sind erlaubt) und überspringt den Rest.
+
+| Einheit | Inhalt |
+|---|---|
+| 1–2 | Linien und Räume, C4 bis C5, FACE, erste Lieder |
+| 3, 7 | Notenwerte, Pausen, Achtel, Punktierungen – hören und mittippen |
+| 4 | Intervalle auf einen Blick |
+| 5, 11 | Akkorde lesen: Dreiklänge, Folgen, Umkehrungen, Septakkorde |
+| 6, 8 | das obere System und die Hilfslinien bis zur tiefen E-Saite |
+| 9, 10 | Vorzeichen und Tonarten |
+| 12 | Bassschlüssel |
+
+- **Aufgaben:** Note benennen, finden, ins System setzen, spielen; Paare bilden; hören und das passende
+  Notenbild wählen; Akkorde bauen; Rhythmus tippen; ganze Lieder spielen.
+- **Klavier oder Gitarre** (oben rechts umschalten): geantwortet wird auf der Klaviatur oder dem Griffbrett.
+  Gitarrennoten klingen wie üblich eine Oktave tiefer als notiert; der Bassschlüssel bleibt beim Klavier.
+- **Echtes Instrument:** Widder hört über das Mikrofon zu; die Oktave ist dabei egal. Nur einzelne Töne,
+  keine Akkorde.
+- **Fehler** kommen am Ende der Lektion nochmal. Jede Note, jeder Akkord und jede Tonart hat ein eigenes
+  FSRS-Gedächtnis; „Auffrischen“ fragt ab, was fällig oder wackelig ist.
+- **Mitspielen** auf der echten Gitarre oder dem Klavier: Widder hört über das Mikrofon (oder das
+  Audio-Interface) zu und geht erst weiter, wenn der Ton stimmt. Drei Arten: *nach Noten*; *erst hören, dann
+  Noten* – ein Stück Melodie erst nach Gehör, dann dasselbe vom Blatt; *nach Gehör* – eine Melodie kommt, man
+  spielt sie nach, sie wird länger, drei Leben. Dazu immer neue Noten in mehreren Stufen und neun Stücke.
+  Griffbrett und Klaviatur lassen sich ein- und ausblenden, auch in den Lektionen. Andere Saiten dürfen
+  weiterklingen; Akkorde und der Rhythmus werden nicht geprüft.
+- **Zurückblättern:** Wischen (oder ← →) führt in der Lektion zu früheren Aufgaben, „Zurücksetzen“ gibt
+  einen neuen Versuch – beides nur zum Üben. Zu allem, was gefragt wird, gibt es Platz für eigene Notizen.
+- **Aufstieg:** Jeder richtige Ton und jede richtige Aufgabe bringt Widder ein Stück den Berg hoch, von Lager
+  zu Lager und vom Hügel hinterm Haus bis zum Mount Everest. Ab zehn sauberen Tönen in Folge doppelt.
+- **Blitzrunde:** 60 Sekunden Noten benennen, ein Fehler kostet einen Punkt, der Rekord bleibt.
+- **Tasten:** Buchstaben C–H benennen oder spielen Noten (⇧ = Kreuz), 1–4 wählt, Leertaste hört nochmal
+  oder tippt den Rhythmus, Enter prüft und geht weiter. Prefix + V öffnet das Notenlesen.
+
 ## Mind Map: Welche Stufe folgt auf die I?
 
 Die I steht in der Mitte, acht Stufen drumherum: ii, iii, IV, iv, V, vi, bVII und vii° – die sieben
@@ -84,7 +122,16 @@ Lautstärke an, damit nichts die Lösung verrät. Einzelne Stufen lassen sich ne
 nachschneiden oder als Audio-/MIDI-Datei wählen. Gefragt wird nur, was eingespielt ist – die I und
 zwei weitere Stufen reichen. Mehrere Sets (andere Tonart, anderer Sound) sind möglich.
 
-Tasten: Leertaste oder R = nochmal hören, Enter = prüfen/weiter, ⌃B G öffnet die Mind Map.
+**Feste Tonart:** Der eingebaute Klang kann in einer Tonart bleiben, z. B. immer A-Dur.
+
+**Eigene Notizen** zu jeder Stufe stehen nach der Antwort dabei, ob richtig oder falsch. „Zurücksetzen“
+nimmt die Antwort weg, zum Üben; gezählt wird die erste.
+
+**Wege nachspielen:** Wischen (oder ← →) führt zu den bisherigen Übungen. Ihr Weg wird schwarz und lässt
+sich nachspielen – ziehen oder antippen –, einzeln oder alle hintereinander als ein Weg.
+
+Tasten: Leertaste oder R = nochmal hören, Enter = prüfen/weiter, ← → = frühere Übungen, ⌫ = zurücksetzen,
+⌃B G öffnet die Mind Map.
 
 ## Üben: Stimmgerät, Drone, Akkordfolgen, Drums, Looper und Vibrato
 

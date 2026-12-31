@@ -211,6 +211,19 @@ data class Settings(
     val theme: ThemeSettings = ThemeSettings(),
     /** The [MindMapSet] the mind map plays; null = the built-in sound. */
     val mindMapSet: String? = null,
+    /** The major key the built-in sound stays in, 0 = C; null = another one each round. */
+    val mindMapKey: Int? = null,
+    /** What the notes in the reading lessons are played on. */
+    val noteInstrument: NoteInstrument = NoteInstrument.PIANO,
+    /** Names on the keys and frets there. */
+    val noteLabels: Boolean = true,
+    /** When playing from the page shows the place on the neck. */
+    val readingHelp: ReadingHelp = ReadingHelp.LATER,
+    val readingMode: ReadingMode = ReadingMode.NOTES,
+    val readingInstrument: NoteInstrument = NoteInstrument.GUITAR,
+    /** The neck or keyboard on screen: when playing from the page, and in the lessons while the microphone listens. */
+    val readingKeys: Boolean = false,
+    val lessonKeys: Boolean = true,
 )
 
 @Serializable
@@ -428,6 +441,8 @@ data class Collection(
     val settings: Settings = Settings(),
     /** Chords played in for the mind map. */
     val mindMaps: List<MindMapSet> = emptyList(),
+    /** The user's own words on a degree of the mind map or a thing asked in the reading lessons, by [OwnNotes] key. */
+    val ownNotes: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -457,4 +472,6 @@ data class Progress(
     val days: Map<String, DayStats> = emptyMap(),
     val totalXp: Int = 0,
     val reward: RewardProgress = RewardProgress(),
+    /** Reading music: finished lessons and what is remembered. */
+    val notes: NoteProgress = NoteProgress(),
 )
