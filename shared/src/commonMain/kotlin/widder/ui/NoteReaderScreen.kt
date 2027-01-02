@@ -3,6 +3,7 @@ package widder.ui
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,12 +27,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +52,12 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import widder.core.Climb
+import widder.core.LessonKind
 import widder.core.NoteInstrument
 import widder.core.ReadingHelp
 import widder.core.ReadingMode
 import widder.core.ReadingPiece
+import widder.core.currentTimeMillis
 
 private val accent: Color @Composable get() = LocalWidderColors.current.practice
 
@@ -59,10 +68,17 @@ private val Shaky = Color(0xFFC46A00)
 @Composable
 fun NoteReaderScreen(vm: AppViewModel) {
     val r = vm.notes.reader.reading
+    val content: @Composable () -> Unit = {
+        when {
+            r == null -> Pieces(vm)
+            r.done -> ReadingEnd(vm, r)
+            else -> ReadingView(vm, r)
+        }
+    }
     when {
-        r == null -> Pieces(vm)
-        r.done -> ReadingEnd(vm, r)
-        else -> ReadingView(vm, r)
+        r?.earOnly == true -> EarPlayTheme(content)
+        r?.station != null -> NightPlayTheme(content)
+        else -> content()
     }
 }
 
@@ -152,7 +168,11 @@ private fun ReadingView(vm: AppViewModel, r: Reading) {
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text(r.piece.title, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(
-                        if (r.echo) "Melodie ${r.page + 1} · ${r.melodies} geschafft" else "${r.played} ${if (r.played == 1) "Note" else "Noten"}" + (if (r.parts.size > 1) " · Teil ${r.part + 1} von ${r.parts.size}" else ""),
+                        when {
+                            r.earOnly -> "Runde ${r.part + 1} von ${r.parts.size} · ${r.played} ${if (r.played == 1) "Note" else "Noten"}"
+                            r.echo -> "Melodie ${r.page + 1} · ${r.melodies} geschafft"
+                            else -> "${r.played} ${if (r.played == 1) "Note" else "Noten"}" + (if (r.parts.size > 1) " · Teil ${r.part + 1} von ${r.parts.size}" else "")
+                        },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                     )
                 }
@@ -163,13 +183,18 @@ private fun ReadingView(vm: AppViewModel, r: Reading) {
                 if (r.echo) Row(Modifier.padding(horizontal = 4.dp)) { repeat(Reading.LIVES) { Heart(it < r.lives) } }
                 SmallButton("Fertig", { if (r.played == 0) vm.back() else reader.finish() }, color = accent)
             }
-            Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 900.dp)) { ClimbStrip(reader.height, mood) }
+            val sky = when {
+                r.earOnly -> ClimbSky.TWILIGHT
+                r.station != null -> ClimbSky.NIGHT
+                else -> ClimbSky.DAY
+            }
+            Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 900.dp)) { ClimbStrip(reader.height, mood, sky = sky) }
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 if (byEar) Stones(vm, r) else Page(vm, r)
             }
             val help = s.readingHelp
             // By ear only the first note is given away: the rest is the task.
-            val waits = !notes.playing && notes.listening && if (byEar) r.position == reader.firstOf(r) else help == ReadingHelp.LATER
+            val waits = !notes.playing && notes.listening && r.phase != ReadingPhase.SOLVED && if (byEar) r.position == reader.firstOf(r) else help == ReadingHelp.LATER
             if (waits) LaunchedEffect(r.page, r.part, r.phase, r.position) {
                 // At the very start one still reaches for the guitar.
                 delay(NoteReader.HELP_AFTER * if (r.played == 0) 3 else 1)
@@ -177,28 +202,96 @@ private fun ReadingView(vm: AppViewModel, r: Reading) {
             }
             val shown = r.revealed || (!byEar && help == ReadingHelp.ALWAYS)
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Heard(vm)
-                val note = r.note
-                Text(
-                    r.hint ?: when {
-                        r.phase == ReadingPhase.SOLVED -> if (r.slips <= 1) "Sauber! So sieht das aus." else "Durch! So sieht das aus."
-                        shown && note != null -> "${note.name(vm.notation)} – ${reader.placeOf(note)}"
-                        byEar -> if (notes.playing) "Hör zu …" else "Jetzt du!"
-                        r.mode == ReadingMode.BOTH && r.position == reader.firstOf(r) -> "Und jetzt dasselbe nach Noten"
-                        r.played == 0 -> "Spiel die gelb markierte Note"
-                        else -> ""
-                    },
-                    Modifier.heightIn(min = 28.dp).padding(vertical = 2.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    color = if (r.hint != null) LocalWidderColors.current.cards else MaterialTheme.colorScheme.onBackground,
-                )
-                FlowRow(horizontalArrangement = Arrangement.Center) {
-                    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-                    SmallButton(if (notes.playing) "Stopp" else if (byEar) "Nochmal hören" else "Anhören", { if (notes.playing) notes.stopSound() else reader.playPart() }, color = LocalWidderColors.current.chords)
-                    if (!shown && note != null) SmallButton(if (byEar) (if (r.position == reader.firstOf(r)) "Startton zeigen" else "Ton zeigen") else "Hilfe", reader::reveal)
-                    if (r.played > 0) SmallButton("Von vorn", reader::restart, color = quiet)
-                    SmallButton(if (notes.listening) "Mikro aus" else "Mikro an", notes::toggleListening, color = if (notes.listening) quiet else Palette.again)
-                    SmallButton((if (piano) "Klaviatur" else "Griffbrett") + if (s.readingKeys) " aus" else " an", { vm.updateSettings { it.copy(readingKeys = !it.readingKeys) } }, color = quiet)
-                    if (s.readingKeys) SmallButton(if (s.noteLabels) "Namen aus" else "Namen an", { vm.updateSettings { it.copy(noteLabels = !it.noteLabels) } }, color = quiet)
+                if (r.earOnly && r.phase == ReadingPhase.SOLVED) {
+                    val title = when {
+                        r.slips == 0 -> "Perfekt rausgehört!"
+                        r.slips == 1 -> "Richtig – 1 Wackler"
+                        else -> "Geschafft – ${r.slips} Fehlgriffe"
+                    }
+                    Text(
+                        title,
+                        Modifier.padding(vertical = 4.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = if (r.slips == 0) Palette.good else LocalWidderColors.current.cards,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(bottom = 12.dp, top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlayButton(notes.playing, { if (notes.playing) notes.stopSound() else reader.playPart() }, LocalWidderColors.current.chords, size = 48.dp)
+                        Wide(
+                            if (r.part < r.parts.lastIndex) "Weiter" else "Ergebnis",
+                            LocalWidderColors.current.chords,
+                            Modifier.weight(1f),
+                            onClick = reader::proceed,
+                        )
+                    }
+                } else {
+                    if (r.strictRhythm && r.phase == ReadingPhase.NOTES) StrictRhythmStrip(vm, r)
+                    Heard(vm)
+                    val note = r.note
+                    Text(
+                        r.hint ?: when {
+                            r.phase == ReadingPhase.SOLVED -> if (r.slips <= 1) "Sauber! So sieht das aus." else "Durch! So sieht das aus."
+                            shown && note != null -> "${note.name(vm.notation)} – ${reader.placeOf(note)}"
+                            byEar -> if (notes.playing) "Hör zu …" else "Jetzt du!"
+                            r.mode == ReadingMode.BOTH && r.position == reader.firstOf(r) -> "Und jetzt dasselbe nach Noten"
+                            r.played == 0 -> "Spiel die gelb markierte Note"
+                            else -> ""
+                        },
+                        Modifier.heightIn(min = 28.dp).padding(vertical = 2.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        color = if (r.hint != null) LocalWidderColors.current.cards else MaterialTheme.colorScheme.onBackground,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+                        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (r.station != null) {
+                            PlayButton(notes.playing, { if (notes.playing) notes.stopSound() else reader.playPart() }, LocalWidderColors.current.chords, size = 38.dp)
+                        }
+                        SmallButton(
+                            if (notes.playing) "Stopp" else if (byEar) "Nochmal hören" else "Anhören",
+                            { if (notes.playing) notes.stopSound() else reader.playPart() },
+                            color = LocalWidderColors.current.chords,
+                        )
+                        r.station?.takeIf { !r.earOnly }?.let { station ->
+                            // Inline one-click strict rhythm checkbox directly inside the station.
+                            Row(
+                                Modifier.clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        vm.updateSettings { it.copy(playPathStrictRhythm = !it.playPathStrictRhythm) }
+                                        reader.startStation(station)
+                                    }
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = s.playPathStrictRhythm,
+                                    onCheckedChange = { checked ->
+                                        vm.updateSettings { it.copy(playPathStrictRhythm = checked) }
+                                        reader.startStation(station)
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                    colors = CheckboxDefaults.colors(checkedColor = LocalWidderColors.current.chords, checkmarkColor = contrastOn(LocalWidderColors.current.chords)),
+                                )
+                                Text("Streng", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (s.playPathStrictRhythm) LocalWidderColors.current.chords else quiet)
+                            }
+                            SmallButton(
+                                if (s.playPathListenFirst) "Erst hören: an" else "Erst hören: aus",
+                                {
+                                    vm.updateSettings { it.copy(playPathListenFirst = !it.playPathListenFirst) }
+                                    reader.startStation(station)
+                                },
+                                color = accent,
+                            )
+                        }
+                        if (!shown && note != null) SmallButton(if (byEar) (if (r.position == reader.firstOf(r)) "Startton zeigen" else "Ton zeigen") else "Hilfe", reader::reveal)
+                        if (r.played > 0) SmallButton("Von vorn", reader::restart, color = quiet)
+                        SmallButton(if (notes.listening) "Mikro aus" else "Mikro an", notes::toggleListening, color = if (notes.listening) quiet else Palette.again)
+                        SmallButton((if (piano) "Klaviatur" else "Griffbrett") + if (s.readingKeys) " aus" else " an", { vm.updateSettings { it.copy(readingKeys = !it.readingKeys) } }, color = quiet)
+                        if (s.readingKeys) SmallButton(if (s.noteLabels) "Namen aus" else "Namen an", { vm.updateSettings { it.copy(noteLabels = !it.noteLabels) } }, color = quiet)
+                    }
                 }
             }
             if (s.readingKeys) {
@@ -226,10 +319,69 @@ private fun ReadingView(vm: AppViewModel, r: Reading) {
             }
         }
     }
-    if (r.phase == ReadingPhase.SOLVED) LaunchedEffect(r.page, r.part) {
+    // In the ear-only game path the user decides when to move on after inspecting the revealed notes.
+    if (r.phase == ReadingPhase.SOLVED && !r.earOnly) LaunchedEffect(r.page, r.part) {
         // Long enough to see what one has just heard.
         delay(if (r.mode == ReadingMode.EAR) 2600 else 1200)
         reader.proceed()
+    }
+}
+
+/** Visual metronome beat pulse, next expected note value, timing feedback and count-in button for strict rhythm mode. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StrictRhythmStrip(vm: AppViewModel, r: Reading) {
+    val meter = r.score.meter ?: 4
+    val beatMs = (60_000.0 / r.bpm)
+    var activeBeat by remember(r.rhythmBeatStartMs, r.bpm) { mutableIntStateOf(0) }
+    val startMs = r.rhythmBeatStartMs
+    if (startMs != null) {
+        LaunchedEffect(startMs, r.bpm, meter) {
+            while (true) {
+                withFrameMillis { }
+                val elapsed = (currentTimeMillis() - startMs).coerceAtLeast(0L)
+                activeBeat = ((elapsed / beatMs).toInt()) % meter
+            }
+        }
+    }
+    val nextEvent = r.score.events.getOrNull(r.position)
+    val durationText = nextEvent?.let {
+        val beats = if (it.beats % 1.0 == 0.0) "${it.beats.toInt()}" else "${it.beats}"
+        val shortName = it.value.label.removeSuffix(" Note")
+        "${if (it.dotted) "pkt. " else ""}$shortName ($beats)"
+    }
+    val feedback = r.rhythmFeedback
+    val feedbackColor = when {
+        feedback == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        feedback.startsWith("Zu ") -> Palette.hard
+        else -> Palette.good
+    }
+    // FlowRow keeps beats/BPM/feedback/Einzählen on one line on desktop and wraps cleanly on narrow phones.
+    FlowRow(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(meter) { i ->
+                val lit = startMs != null && i == activeBeat
+                val color = when {
+                    lit && i == 0 -> LocalWidderColors.current.cards
+                    lit -> LocalWidderColors.current.chords
+                    else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)
+                }
+                Box(Modifier.size(if (i == 0) 11.dp else 9.dp).background(color, CircleShape))
+            }
+        }
+        Text("${r.bpm.toInt()} BPM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (durationText != null) {
+            Text(durationText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = LocalWidderColors.current.chords)
+        }
+        if (feedback != null) {
+            Text(feedback, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = feedbackColor, maxLines = 1)
+        }
+        SmallButton("Einzählen", { vm.notes.countIn(meter, r.bpm) }, color = LocalWidderColors.current.cards)
     }
 }
 
@@ -337,8 +489,11 @@ private fun Heard(vm: AppViewModel) {
 
 @Composable
 private fun ReadingEnd(vm: AppViewModel, r: Reading) {
-    val good = r.share >= 80
+    val station = r.station
+    val passed = if (station != null) r.completed && r.earnedStars > 0 else r.share >= 80
+    val good = if (station != null) passed else r.share >= 80
     val reader = vm.notes.reader
+    val nextStation = if (station != null && passed) vm.notes.playCourse.nextAfter(station.id) else null
     Box(Modifier.fillMaxSize()) {
         Centered(maxWidth = 520.dp) {
             Column(
@@ -347,9 +502,33 @@ private fun ReadingEnd(vm: AppViewModel, r: Reading) {
             ) {
                 Ram(if (good) RamMood.HAPPY else RamMood.CALM, Modifier.size(120.dp))
                 Text(
-                    if (r.echo) (if (r.melodies == 1) "1 Melodie gemerkt!" else "${r.melodies} Melodien gemerkt!") else if (r.share == 100) "Fehlerfrei!" else if (good) "Stark gespielt!" else "Dranbleiben!",
-                    Modifier.padding(top = 12.dp, bottom = 16.dp), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                    when {
+                        station != null && r.completed && !passed -> "Knapp daneben"
+                        station != null && passed && station.kind == LessonKind.TEST -> "Einheit geschafft!"
+                        station != null && passed && r.share == 100 -> "Fehlerfrei!"
+                        station != null && passed -> "Station geschafft!"
+                        r.echo -> if (r.melodies == 1) "1 Melodie gemerkt!" else "${r.melodies} Melodien gemerkt!"
+                        r.share == 100 -> "Fehlerfrei!"
+                        good -> "Stark gespielt!"
+                        else -> "Dranbleiben!"
+                    },
+                    Modifier.padding(top = 12.dp, bottom = if (station != null && r.completed) 6.dp else 16.dp),
+                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 )
+                if (station != null && r.completed) {
+                    if (passed) {
+                        Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            repeat(3) { StarIcon(it < r.earnedStars, 42.dp) }
+                        }
+                    } else {
+                        Text(
+                            "Im Test brauchst du mindestens 80 % auf Anhieb – du hattest ${r.share} %.",
+                            Modifier.padding(bottom = 14.dp),
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     EndStat("${r.played}", if (r.played == 1) "Note" else "Noten", LocalWidderColors.current.chords, Modifier.weight(1f))
                     EndStat("${r.share} %", "auf Anhieb", Palette.good, Modifier.weight(1f))
@@ -357,11 +536,22 @@ private fun ReadingEnd(vm: AppViewModel, r: Reading) {
                     EndStat("${r.perMinute}", "pro Minute", Palette.easy, Modifier.weight(1f))
                 }
                 val shaky = r.wrong.entries.sortedByDescending { it.value }.take(4)
+                val rhythmSummary = if (r.strictRhythm) {
+                    if (r.rhythmSlips == 0) " · Alles im Takt!" else " · ${r.rhythmSlips}× aus dem Takt"
+                } else ""
                 Text(
-                    "+${r.gained} XP · ${r.meters} m geklettert" + if (shaky.isEmpty()) "" else " · am wackligsten: " + shaky.joinToString(", ") { "${it.key.name(vm.notation)} (${reader.placeOf(it.key)})" },
+                    "+${r.gained} XP · ${r.meters} m geklettert$rhythmSummary" + if (shaky.isEmpty()) "" else " · am wackligsten: " + shaky.joinToString(", ") { "${it.key.name(vm.notation)} (${reader.placeOf(it.key)})" },
                     Modifier.padding(vertical = 14.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                ClimbStrip(reader.height, if (good) RamMood.HAPPY else RamMood.CALM)
+                ClimbStrip(
+                    reader.height,
+                    if (good) RamMood.HAPPY else RamMood.CALM,
+                    sky = when {
+                        r.earOnly -> ClimbSky.TWILIGHT
+                        station != null -> ClimbSky.NIGHT
+                        else -> ClimbSky.DAY
+                    },
+                )
                 r.detuned?.let { cents ->
                     Column(
                         Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.hard.copy(alpha = 0.18f)).padding(14.dp),
@@ -372,10 +562,28 @@ private fun ReadingEnd(vm: AppViewModel, r: Reading) {
                     }
                 }
                 Spacer(Modifier.height(24.dp))
-                Wide("Nochmal", accent) { reader.start(r.piece) }
-                Row {
-                    SmallButton("Was anderes spielen", reader::choose)
-                    SmallButton("Zurück", { vm.back() }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (station != null) {
+                    val backLabel = if (r.earOnly) "Zurück zum Gehör-Pfad" else "Zurück zum Spiel-Pfad"
+                    val launch: (widder.core.PlayStation) -> Unit = { target ->
+                        if (r.earOnly) reader.startEarStation(target) else reader.startStation(target)
+                    }
+                    if (nextStation != null) {
+                        Wide("Nächste Station", LocalWidderColors.current.chords) { launch(nextStation) }
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            SmallButton("Nochmal", { launch(station) }, color = accent)
+                            SmallButton(backLabel, { vm.back() }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Wide("Nochmal", accent) { launch(station) }
+                        SmallButton(backLabel, { vm.back() }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    Wide("Nochmal", accent) { reader.start(r.piece) }
+                    Row {
+                        SmallButton("Was anderes spielen", reader::choose)
+                        SmallButton("Zurück", { vm.back() }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

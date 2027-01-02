@@ -1,8 +1,11 @@
 package widder.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -129,6 +132,116 @@ fun WidderTheme(theme: ThemeSettings = ThemeSettings(), content: @Composable () 
 
     CompositionLocalProvider(LocalWidderColors provides widderColors) {
         MaterialTheme(colorScheme = scheme, content = content)
+    }
+}
+
+/**
+ * Deep night-sky theme used by the hands-on play path and its stations so switching to the play
+ * path visibly dims the mood regardless of the user's global theme (including Light or Fire).
+ */
+@Composable
+fun NightPlayTheme(content: @Composable () -> Unit) {
+    val bg = Color(0xFF080B16)
+    val bgTop = Color(0xFF0A0F24)
+    val bgBottom = Color(0xFF050710)
+    val surface = Color(0xFF111629)
+    val onSurface = Color(0xFFF2F5FC)
+    val widderColors = WidderColors(
+        cards = Color(0xFFF4B956),
+        cardsDark = Color(0xFFBA8425),
+        chords = Color(0xFF4FD1C5),
+        chordsDark = Color(0xFF28968C),
+        practice = Color(0xFF9C82F2),
+        backgroundTop = bgTop,
+        backgroundBottom = bgBottom,
+        panelAlpha = 1f,
+        panelBorder = Color(0x334B5A87),
+        isDark = true,
+    )
+    val scheme = darkColorScheme(
+        primary = widderColors.cards,
+        onPrimary = contrastOn(widderColors.cards),
+        secondary = widderColors.chords,
+        onSecondary = contrastOn(widderColors.chords),
+        background = bg,
+        onBackground = onSurface,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = Color(0xFF182038),
+        onSurfaceVariant = Color(0xFFA5B1CC),
+        surfaceContainer = Color(0xFF12182D),
+        surfaceContainerHigh = Color(0xFF19213C),
+        surfaceContainerHighest = Color(0xFF242E50),
+        outline = Color(0xFF435075),
+        outlineVariant = Color(0xFF283252),
+        error = Palette.again,
+    )
+    CompositionLocalProvider(
+        LocalWidderColors provides widderColors,
+        LocalContentColor provides onSurface,
+    ) {
+        MaterialTheme(colorScheme = scheme) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(bgTop, Color(0xFF0D1122), bgBottom)),
+                ),
+            ) { content() }
+        }
+    }
+}
+
+/**
+ * Warm twilight-cosmos theme for the third Notenlesen path (ear-only listening game),
+ * clearly distinct from both the bright quiz path and the deep-blue night play path.
+ */
+@Composable
+fun EarPlayTheme(content: @Composable () -> Unit) {
+    val bg = Color(0xFF12091E)
+    val bgTop = Color(0xFF1A0E2C)
+    val bgBottom = Color(0xFF090412)
+    val surface = Color(0xFF1F1233)
+    val onSurface = Color(0xFFF7F3FC)
+    val widderColors = WidderColors(
+        cards = Color(0xFFF5B84B),
+        cardsDark = Color(0xFFB88424),
+        chords = Color(0xFFE57BA6),
+        chordsDark = Color(0xFFB24E79),
+        practice = Color(0xFFA78BFA),
+        backgroundTop = bgTop,
+        backgroundBottom = bgBottom,
+        panelAlpha = 1f,
+        panelBorder = Color(0x338A5DA8),
+        isDark = true,
+    )
+    val scheme = darkColorScheme(
+        primary = widderColors.cards,
+        onPrimary = contrastOn(widderColors.cards),
+        secondary = widderColors.chords,
+        onSecondary = contrastOn(widderColors.chords),
+        background = bg,
+        onBackground = onSurface,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = Color(0xFF281840),
+        onSurfaceVariant = Color(0xFFBFB4D4),
+        surfaceContainer = Color(0xFF190F2B),
+        surfaceContainerHigh = Color(0xFF25173B),
+        surfaceContainerHighest = Color(0xFF342252),
+        outline = Color(0xFF5D457E),
+        outlineVariant = Color(0xFF3A2856),
+        error = Palette.again,
+    )
+    CompositionLocalProvider(
+        LocalWidderColors provides widderColors,
+        LocalContentColor provides onSurface,
+    ) {
+        MaterialTheme(colorScheme = scheme) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(bgTop, Color(0xFF160B26), bgBottom)),
+                ),
+            ) { content() }
+        }
     }
 }
 

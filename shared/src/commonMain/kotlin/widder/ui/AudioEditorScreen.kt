@@ -316,7 +316,7 @@ fun RecordingOverlay(vm: AppViewModel) {
                     Text(if (chord == null) "Aufnahme läuft" else "Spiel jetzt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 if (chord != null) {
-                    val name = vm.mindMapSet(chord.setId)?.let { chord.degree.chordName(it.key, vm.notation) }
+                    val name = vm.mindMapSet(chord.setId)?.let { it.mode.chordName(chord.degree, it.key, vm.notation) }
                     Spacer(Modifier.height(10.dp))
                     Text("${chord.degree.label}  ·  $name", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = LocalWidderColors.current.chords)
                 }

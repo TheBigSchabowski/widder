@@ -102,16 +102,17 @@ kann, macht direkt ihren Test (drei Fehler sind erlaubt) und überspringt den Re
   einen neuen Versuch – beides nur zum Üben. Zu allem, was gefragt wird, gibt es Platz für eigene Notizen.
 - **Aufstieg:** Jeder richtige Ton und jede richtige Aufgabe bringt Widder ein Stück den Berg hoch, von Lager
   zu Lager und vom Hügel hinterm Haus bis zum Mount Everest. Ab zehn sauberen Tönen in Folge doppelt.
+- **Dunkler Spiel-Pfad** (mit `←` / `→` oder Wischen erreichbar): 8 geführte Einheiten ab **C, D, E** bis zum 12. Bund direkt auf der Gitarre (oder dem Klavier) nachspielen – im Nacht-Look mit Mond & Sternen. Mit **Anhören-Knopf** / **Leertaste** jederzeit vorhören, optional **„Erst hören, dann spielen“** sowie **„Streng“**-Checkbox zum Prüfen der Notenwerte (Viertel, Halbe, Achtel, Pausen) mit Metronom-Puls, Tempo-Auswahl und Einzählen.
+- **Gehör-Pfad** (dritter Modus über `←` / `→` oder Wischen): eine Phrase blind raushören und nachspielen, danach erscheinen Notenblatt, Notennamen und Bewertung – erst auf **„Weiter“** (oder `Enter`) geht es zur nächsten Runde.
 - **Blitzrunde:** 60 Sekunden Noten benennen, ein Fehler kostet einen Punkt, der Rekord bleibt.
 - **Tasten:** Buchstaben C–H benennen oder spielen Noten (⇧ = Kreuz), 1–4 wählt, Leertaste hört nochmal
-  oder tippt den Rhythmus, Enter prüft und geht weiter. Prefix + V öffnet das Notenlesen.
+  oder tippt den Rhythmus, Enter prüft und geht weiter, `←` / `→` wechselt auf dem Pfad zwischen Lernpfad, Spiel-Pfad und Gehör-Pfad. Prefix + V öffnet das Notenlesen.
 
-## Mind Map: Welche Stufe folgt auf die I?
+## Mind Map: Welche Stufe folgt auf die Tonika?
 
-Die I steht in der Mitte, acht Stufen drumherum: ii, iii, IV, iv, V, vi, bVII und vii° – die sieben
-leitereigenen und die beiden geliehenen iv und bVII. Man hört zwei Akkorde, erst die I, dann einen
-zweiten, und zieht die Linie von der I zur richtigen Stufe (Antippen geht auch). Danach klingt
-I → eigene Wahl zum Vergleichen; umentscheiden geht bis zum Prüfen, „Nachschauen“ zeigt die
+Wähle einen **Modus** – **Dur** (Ionisch, inkl. geliehener iv und bVII), **Moll** (Äolisch, inkl. Dur-Dominante V), **Dorisch**, **Phrygisch**, **Lydisch** (z. B. C-Lydisch mit II, #iv° und vii) oder **Mixolydisch** – und eine Tonart. Die Tonika steht in der Mitte, die Stufen des Modus drumherum. Man hört zwei Akkorde, erst die Tonika, dann einen
+zweiten, und zieht die Linie zur richtigen Stufe (Antippen geht auch). Danach klingt
+Tonika → eigene Wahl zum Vergleichen; umentscheiden geht bis zum Prüfen, „Nachschauen“ zeigt die
 Akkordnamen. Zehn Runden, mit XP, Serie und Lernzeit für die Bildbelohnung.
 
 **Klang:** eingebaut (jede Runde eine andere Tonart) oder **selbst eingespielt**, z. B. auf der

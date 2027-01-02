@@ -242,6 +242,11 @@ fun main(args: Array<String>) {
         }
     }
     render("mindmap-tonart") { vm -> vm.updateSettings { it.copy(mindMapKey = 9) }; vm.saveOwnNote(widder.core.OwnNotes.of(widder.core.MapDegree.V), "Klingt offen, will nach Hause"); vm.open(Screen.MindMap) }
+    render("mindmap-lydisch") { vm ->
+        vm.updateSettings { it.copy(mindMapMode = widder.core.MindMapMode.LYDIAN, mindMapKey = 0) }
+        vm.startMindMap()
+        vm.mindMap!!.peek = true
+    }
     render("mindmap-notiz") { it.mapRounds(2) }
     render("mindmap-weg") { it.mapRounds(2); it.lookMindMap(-1) }
     fun AppViewModel.bordeaux() = updateSettings { it.copy(theme = it.theme.copy(preset = widder.core.ThemePreset.BORDEAUX)) }
@@ -290,6 +295,51 @@ fun main(args: Array<String>) {
     }
     render("noten-pfad") { it.open(Screen.Notes) }
     render("noten-pfad-weiter") { it.donePath(8); it.open(Screen.Notes) }
+    render("noten-spielpfad", keys = true) { vm ->
+        vm.open(Screen.Notes)
+        vm.notes.selectPathMode(widder.core.NotePathMode.PLAY)
+    }
+    render("noten-spielpfad-hell", keys = true) { vm ->
+        vm.updateSettings { it.copy(theme = widder.core.ThemeSettings(preset = widder.core.ThemePreset.LIGHT)) }
+        vm.open(Screen.Notes)
+        vm.notes.selectPathMode(widder.core.NotePathMode.PLAY)
+    }
+    render("noten-spielpfad-station", keys = true) { vm ->
+        vm.updateSettings { it.copy(readingKeys = true) }
+        vm.open(Screen.Notes)
+        vm.notes.selectPathMode(widder.core.NotePathMode.PLAY)
+        val first = vm.notes.playCourse.station("p1.1")!!
+        vm.notes.startPlayStation(first)
+    }
+    render("noten-spielpfad-ende", keys = true) { vm ->
+        vm.open(Screen.Notes)
+        vm.notes.selectPathMode(widder.core.NotePathMode.PLAY)
+        val first = vm.notes.playCourse.station("p1.1")!!
+        vm.notes.startPlayStation(first)
+        val r = vm.notes.reader.reading!!
+        while (!r.done) vm.notes.reader.press(r.note!!.pitch)
+    }
+    render("noten-spielpfad-streng", keys = true) { vm ->
+        vm.updateSettings { it.copy(playPathStrictRhythm = true, playPathBpm = 75) }
+        vm.open(Screen.Notes)
+        vm.notes.selectPathMode(widder.core.NotePathMode.PLAY)
+        val station = vm.notes.playCourse.station("p1.2")!!
+        vm.notes.startPlayStation(station)
+        val r = vm.notes.reader.reading!!
+        vm.notes.reader.press(r.note!!.pitch)
+    }
+    render("noten-gehoerpfad", keys = true) { vm ->
+        vm.open(Screen.Notes)
+        vm.notes.selectPathMode(widder.core.NotePathMode.EAR)
+    }
+    render("noten-gehoerpfad-geloest", keys = true) { vm ->
+        vm.open(Screen.Notes)
+        vm.notes.selectPathMode(widder.core.NotePathMode.EAR)
+        val first = vm.notes.playCourse.station("p1.1")!!
+        vm.notes.startEarStation(first)
+        val r = vm.notes.reader.reading!!
+        while (r.phase == widder.ui.ReadingPhase.EAR) vm.notes.reader.press(r.note!!.pitch)
+    }
     render("noten-info") { it.noteLesson("1.2") }
     render("noten-info-akkorde") { it.noteLesson("5.1") }
     render("noten-name", keys = true) { it.noteLesson("1.2") { e -> e is widder.core.NoteExercise.Pick && e.score != null } }

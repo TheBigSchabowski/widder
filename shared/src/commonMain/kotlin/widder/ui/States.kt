@@ -16,6 +16,7 @@ import widder.core.DeckKind
 import widder.core.Grade
 import widder.core.IncomingFile
 import widder.core.MapDegree
+import widder.core.MindMapMode
 import widder.core.MindMapSet
 import widder.core.MindMapStep
 import widder.core.PickKind
@@ -160,14 +161,20 @@ class TrainSession(val deckId: String, var seed: Int? = null) {
     var nextDue by mutableStateOf<Long?>(null)
 }
 
-/** Ten rounds of the mind map; [set] null = the built-in sound in a new key every round. */
-class MindMapSession(val set: MindMapSet?) {
+/** Ten rounds of the mind map in [mode]; [set] null = the built-in sound in a new key every round. */
+class MindMapSession(val set: MindMapSet?, val mode: MindMapMode = set?.mode ?: MindMapMode.MAJOR) {
+    /** The central home degree ("I" in major/lydian/mixolydian, "i" in minor/dorian/phrygian). */
+    val tonicDegree: MapDegree get() = mode.tonic
+
+    /** All degrees placed around the centre in this mode. */
+    val around: List<MapDegree> get() = mode.around
+
     /** The degrees that can be asked and chosen. */
-    val targets: List<MapDegree> = set?.targets ?: MapDegree.around
+    val targets: List<MapDegree> = set?.targets ?: mode.around
 
     var round by mutableIntStateOf(0)
 
-    /** MIDI pitch of the I with the built-in sound, else the set's key. */
+    /** MIDI pitch of the tonic with the built-in sound, else the set's key. */
     var tonic by mutableIntStateOf(set?.key ?: 0)
     var target by mutableStateOf(targets.first())
     var choice by mutableStateOf<MapDegree?>(null)
@@ -194,7 +201,7 @@ class MindMapSession(val set: MindMapSet?) {
     /** While looking back: all the steps as one path instead of a single one. */
     var whole by mutableStateOf(false)
 
-    /** How far along [path] the user has come; 0 = at the I. */
+    /** How far along [path] the user has come; 0 = at the tonic. */
     var walked by mutableIntStateOf(0)
 
     /** The bubble tapped that is not next on the path. */
@@ -203,14 +210,14 @@ class MindMapSession(val set: MindMapSet?) {
     /** The bubble sounding while the path is played, as a place on it. */
     var sounding by mutableStateOf<Int?>(null)
 
-    /** The path to play again, from the I; empty while the quiz goes on. */
+    /** The path to play again, from the tonic; empty while the quiz goes on. */
     val path: List<MapDegree>
         get() {
             val at = looking ?: return emptyList()
-            return listOf(MapDegree.I) + if (whole) steps.map { it.target } else listOf(steps[at].target)
+            return listOf(tonicDegree) + if (whole) steps.map { it.target } else listOf(steps[at].target)
         }
 
-    /** The I of what is on screen: while looking back, that of the step, and one for the whole path. */
+    /** The tonic of what is on screen: while looking back, that of the step, and one for the whole path. */
     val home: Int get() = looking?.let { if (whole) steps.last().tonic else steps[it].tonic } ?: tonic
     val arrived: Boolean get() = looking != null && walked == path.lastIndex
 }
