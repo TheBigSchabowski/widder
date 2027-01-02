@@ -42,6 +42,14 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
         private set
     private var sinceTaken = 0
     private var struckAgain = false
+
+    /**
+     * Counts calls to [hear] and remembers every pitch class taken since the last silence.
+     * Without this, returning to an earlier still-ringing string (e.g. C4 → D4 → C4 across a
+     * bar line) would look "fresh" as soon as [PitchTracker] latches back onto it.
+     */
+    private var lookCount = 0
+    private val ringing = mutableMapOf<Int, Int>()
     private val levels = ArrayDeque<Float>()
     private val brights = ArrayDeque<Float>()
 
@@ -61,6 +69,7 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
     /** One look at the newest samples, about every 25 ms; [count] of them are real. */
     fun hear(frame: FloatArray, count: Int = frame.size) {
         if (count < frame.size) return reset()
+        lookCount++
         sinceTaken++
         val tail = frame.copyOfRange(frame.size - pitchFrame, frame.size)
         val f = PitchTracker.detect(tail, pitchFrame, rate, gate)
@@ -72,6 +81,7 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
             if (level < gate) {
                 taken = null
                 struckAgain = false
+                ringing.clear()
                 forget()
             }
             return
@@ -123,12 +133,20 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
             candidate = wanted
             agreed = 0
         }
-        if (fresh && pitch == wanted && rightOctave(wanted)) return true
+        // Brief refractory gap after accepting a note so a trailing frame never pulls the next note along.
+        if (taken != null && sinceTaken < MIN_GAP) {
+            agreed = 0
+            return false
+        }
+        val pc = wanted.mod(12)
+        val wasRinging = pc in ringing
+        if (fresh && pitch == wanted && rightOctave(wanted) && (!wasRinging || struckAgain)) return true
         // The same note again needs its string to have been struck again, not just to ring on.
-        val again = wanted % 12 == taken?.mod(12)
+        val again = pc == taken?.mod(12)
         // The tuner is sure to hear the same note in another octave: then the overtones deceive.
-        val octave = steady >= STEADY && pitch!!.let { it != wanted && it.mod(12) == wanted.mod(12) && rightOctave(it) }
-        val there = !octave && !(again && sinceTaken < BACK * 2) && explained(wanted) > EXPLAINED && isItself(wanted)
+        val octave = steady >= STEADY && pitch!!.let { it != wanted && it.mod(12) == pc && rightOctave(it) }
+        val minNew = if (again && !struckAgain) NEW_REPEAT else NEW
+        val there = !octave && !(again && sinceTaken < BACK * 2) && explained(wanted, minNew) > EXPLAINED && isItself(wanted)
         agreed = if (there) agreed + 1 else 0
         return agreed >= 2
     }
@@ -138,9 +156,9 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
 
     /**
      * How much of the new sound belongs to the overtones of [pitch], 0..1. What the last note may still be adding is
-     * left out; when hardly anything is left, nothing is new.
+     * left out; when hardly anything is left (below [minNew] of [total]), nothing is new.
      */
-    private fun explained(pitch: Int): Float {
+    private fun explained(pitch: Int, minNew: Float = NEW): Float {
         val mine = BooleanArray(top)
         mark(mine, pitch, 0.0)
         old.fill(false)
@@ -153,7 +171,7 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
             if (mine[i]) sum += e
             all += e
         }
-        return if (all < NEW * total) 0f else sum / all
+        return if (all < minNew * total) 0f else sum / all
     }
 
     /** Not a relative that shares overtones with [pitch]: the octave above lacks the odd ones, the one below has more in between, a fifth lacks the first two. */
@@ -204,6 +222,7 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
             drift = offs.sorted()[offs.size / 2].toDouble()
         }
         taken = pitch
+        ringing[pitch.mod(12)] = lookCount
         sinceTaken = 0
         struckAgain = false
         steady = 0
@@ -217,6 +236,7 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
         steady = 0
         taken = null
         struckAgain = false
+        ringing.clear()
         agreed = 0
         forget()
         spectra.clear()
@@ -299,6 +319,12 @@ class NoteEar(private val rate: Int, private val tuning: Double = 440.0, private
 
         /** Share of the whole sound that has to be new. */
         private const val NEW = 0.08f
+
+        /** Stricter new-energy threshold when repeating the just-taken pitch without a detected attack rise. */
+        private const val NEW_REPEAT = 0.16f
+
+        /** Minimum looks (~75 ms at 40 Hz) after taking a note before another note can trigger. */
+        private const val MIN_GAP = 3
 
         /** Bins next to an overtone of the last note where its attack still shows. */
         private const val SKIRT = 1.5

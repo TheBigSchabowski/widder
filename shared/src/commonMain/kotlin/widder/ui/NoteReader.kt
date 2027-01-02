@@ -11,6 +11,8 @@ import widder.core.Fsrs
 import widder.core.Grade
 import widder.core.NoteInstrument
 import widder.core.NoteItems
+import widder.core.PlayCourse
+import widder.core.PlayStation
 import widder.core.Progress
 import widder.core.ReadingMode
 import widder.core.ReadingPiece
@@ -31,8 +33,19 @@ enum class ReadingPhase { NOTES, EAR, SOLVED }
 /** Something to be happy about; [big] with confetti. */
 class Cheer(val text: String, val big: Boolean)
 
-/** Playing one piece from the page or by ear. */
-class Reading(val piece: ReadingPiece, val mode: ReadingMode, score: Score, parts: List<IntRange>) {
+/** Playing one piece from the page or by ear, optionally as a guided [station] on the play or ear-only path. */
+class Reading(
+    val piece: ReadingPiece,
+    val mode: ReadingMode,
+    score: Score,
+    parts: List<IntRange>,
+    val station: PlayStation? = null,
+    /** Third path mode: hear the phrase without notation, play it back, then reveal the staff until the user taps Weiter. */
+    val earOnly: Boolean = false,
+    /** When true, the written note durations are checked strictly against [bpm] during [ReadingPhase.NOTES]. */
+    val strictRhythm: Boolean = false,
+    val bpm: Double = 92.0,
+) {
     var score by mutableStateOf(score)
     /** Counts the pages, so the screen knows a new one from the old. */
     var page by mutableIntStateOf(0)
@@ -75,6 +88,19 @@ class Reading(val piece: ReadingPiece, val mode: ReadingMode, score: Score, part
     var streak by mutableIntStateOf(0)
     var bestStreak by mutableIntStateOf(0)
     var done by mutableStateOf(false)
+
+    /** True when the end of a piece/station was reached normally (not aborted via "Fertig"). */
+    var completed by mutableStateOf(false)
+
+    /** Stars awarded for a finished play-path or ear-path station (0..3; 0 means failed test or aborted). */
+    var earnedStars by mutableIntStateOf(0)
+
+    /** Strict rhythm timing state for the current phrase (reset on each new phrase). */
+    var rhythmAnchorMs by mutableStateOf<Long?>(null)
+    var rhythmBeatStartMs by mutableStateOf<Long?>(null)
+    var prevNotePos by mutableIntStateOf(-1)
+    var rhythmSlips by mutableIntStateOf(0)
+    var rhythmFeedback by mutableStateOf<String?>(null)
 
     /** Metres climbed since the start. */
     var meters by mutableIntStateOf(0)
@@ -126,9 +152,21 @@ class NoteReader(
     /** Plays a score at a tempo, moved by semitones, and tells which event sounds. */
     private val sound: (Score, Double, Int, (Int?) -> Unit) -> Unit,
     private val silence: () -> Unit,
+    private val playCourse: () -> PlayCourse,
+    /** Injectable clock so strict rhythm checks can be unit-tested deterministically. */
+    private val now: () -> Long = ::currentTimeMillis,
 ) {
     var reading by mutableStateOf<Reading?>(null)
         private set
+
+    // Guards against a ringing string carrying across a phrase/phase boundary into the next note.
+    private var earResetPending = false
+    private var pauseEarUntil = 0L
+
+    private fun pauseEar(ms: Long = 320L) {
+        earResetPending = true
+        pauseEarUntil = now() + ms
+    }
 
     val onPiano: Boolean get() = settings().readingInstrument == NoteInstrument.PIANO
 
@@ -148,18 +186,51 @@ class NoteReader(
         begin(piece, mode, if (mode == ReadingMode.EAR && piece.song == null) piece.echo(random, FIRST_MELODY) else piece.page(random))
     }
 
+    /** Starts a guided [station] from the dark play path on the real instrument. */
+    fun startStation(station: PlayStation) {
+        settle()
+        val s = settings()
+        val score = station.build(random)
+        val mode = if (s.playPathListenFirst) ReadingMode.BOTH else ReadingMode.NOTES
+        val bpm = s.playPathBpm?.toDouble() ?: station.bpm
+        begin(station.toPiece(score), mode, score, station, earOnly = false, strictRhythm = s.playPathStrictRhythm, bpm = bpm)
+    }
+
+    /** Starts a guided [station] in the third (ear-only) game path: hear first, reveal notation after. */
+    fun startEarStation(station: PlayStation) {
+        settle()
+        val score = station.build(random)
+        begin(station.toPiece(score), ReadingMode.EAR, score, station, earOnly = true, strictRhythm = false, bpm = station.bpm)
+    }
+
     /** From the top again: the same notes, or a new first melody to repeat. */
     fun restart() {
         val r = reading ?: return
         if (r.echo) return start(r.piece)
         settle()
         silence()
-        begin(r.piece, r.mode, r.score)
+        begin(r.piece, r.mode, r.score, r.station, earOnly = r.earOnly, strictRhythm = r.strictRhythm, bpm = r.bpm)
     }
 
-    private fun begin(piece: ReadingPiece, mode: ReadingMode, score: Score) {
-        val r = Reading(piece, mode, score, partsOf(piece, mode, score))
+    private fun begin(
+        piece: ReadingPiece,
+        mode: ReadingMode,
+        score: Score,
+        station: PlayStation? = null,
+        earOnly: Boolean = false,
+        strictRhythm: Boolean = false,
+        bpm: Double = if (piece.song != null) 104.0 else 92.0,
+    ) {
+        val parts = if (station != null && (mode == ReadingMode.BOTH || earOnly)) {
+            val groupBars = if (earOnly) station.earPhraseBars else station.phraseBars
+            val bars = score.bars
+            score.events.indices.groupBy { bars[it] / groupBars }.values.map { it.first()..it.last() }
+        } else {
+            partsOf(piece, mode, score)
+        }
+        val r = Reading(piece, mode, score, parts, station, earOnly = earOnly, strictRhythm = strictRhythm, bpm = bpm)
         reading = r
+        pauseEar(0L)
         skipRests(r)
         listen()
         if (mode != ReadingMode.NOTES) playPart()
@@ -180,11 +251,16 @@ class NoteReader(
     fun playPart() {
         val r = reading ?: return
         if (r.done) return
-        sound(r.shown, if (r.piece.song != null) 104.0 else 92.0, -octave) { r.sounding = it }
+        sound(r.shown, r.bpm, -octave) { r.sounding = it }
     }
 
     /** One look of the [ear] while a note is awaited. */
     fun hear(ear: NoteEar) {
+        if (earResetPending) {
+            ear.reset()
+            earResetPending = false
+        }
+        if (now() < pauseEarUntil) return
         val r = reading ?: return
         val pitch = (r.note ?: return).pitch - octave
         if (ear.hears(pitch)) {
@@ -249,9 +325,41 @@ class NoteReader(
     fun firstOf(r: Reading): Int = r.range.firstOrNull { !r.score.events[it].isRest } ?: r.range.first
 
     private fun right(r: Reading) {
-        val now = currentTimeMillis()
-        if (r.played == 0) r.began = now
-        r.latest = now
+        val t = now()
+        if (r.played == 0) r.began = t
+        r.latest = t
+        // Check written note duration relative to the previous note when strict rhythm mode is active.
+        if (r.strictRhythm && r.phase == ReadingPhase.NOTES) {
+            if (r.prevNotePos < 0) {
+                r.rhythmAnchorMs = t
+                r.rhythmBeatStartMs = t
+                r.prevNotePos = r.position
+                r.rhythmFeedback = "Im Takt – los geht's (${r.bpm.toInt()} BPM)"
+            } else {
+                if (r.position !in r.missed) {
+                    val expectedBeats = r.score.starts[r.position] - r.score.starts[r.prevNotePos]
+                    val expectedSec = expectedBeats * (60.0 / r.bpm)
+                    val actualSec = (t - (r.rhythmAnchorMs ?: t)) / 1000.0
+                    val tolerance = maxOf(0.18, minOf(0.32, expectedSec * 0.30))
+                    when {
+                        actualSec < expectedSec - tolerance -> {
+                            r.rhythmSlips++
+                            miss(r)
+                            r.rhythmFeedback = "Zu früh! ${durationName(r.score.events[r.prevNotePos])} abwarten"
+                        }
+                        actualSec > expectedSec + tolerance -> {
+                            r.rhythmSlips++
+                            miss(r)
+                            r.rhythmFeedback = "Zu spät! Im Takt (${r.bpm.toInt()} BPM) bleiben"
+                        }
+                        else -> r.rhythmFeedback = "Im Takt!"
+                    }
+                }
+                // Re-anchor after every accepted note so one slip does not cascade through the whole piece.
+                r.rhythmAnchorMs = t
+                r.prevNotePos = r.position
+            }
+        }
         if (r.phase == ReadingPhase.NOTES) r.note?.let { r.asked[it] = (r.asked[it] ?: 0) + 1 }
         r.played++
         val clean = r.position !in r.missed
@@ -269,6 +377,18 @@ class NoteReader(
         r.octaveSaid = false
         r.wrongHere = 0
         if (r.position > r.range.last) partDone(r)
+    }
+
+    private fun durationName(event: widder.music.ScoreEvent): String {
+        val base = event.value.label
+        return if (event.dotted) "punktierte $base" else base
+    }
+
+    private fun resetRhythmPhrase(r: Reading) {
+        r.prevNotePos = -1
+        r.rhythmAnchorMs = null
+        r.rhythmBeatStartMs = null
+        r.rhythmFeedback = null
     }
 
     private fun climb(r: Reading, meters: Int) {
@@ -289,6 +409,8 @@ class NoteReader(
                 r.phase = ReadingPhase.NOTES
                 r.position = r.range.first
                 r.missed.removeAll { it in r.range }
+                resetRhythmPhrase(r)
+                pauseEar()
                 skipRests(r)
             }
             else -> {
@@ -311,7 +433,10 @@ class NoteReader(
         if (r.part < r.parts.lastIndex) {
             r.part++
         } else {
-            if (r.piece.song != null) return finish()
+            if (r.piece.song != null) {
+                r.completed = true
+                return finish()
+            }
             settle()
             val last = r.score.events.last().notes.firstOrNull()
             r.score = if (r.echo) r.piece.echo(random, (FIRST_MELODY + r.melodies / 2).coerceAtMost(LONGEST_MELODY)) else r.piece.page(random, last, r.wrong)
@@ -321,6 +446,8 @@ class NoteReader(
             r.page++
         }
         r.position = r.range.first
+        resetRhythmPhrase(r)
+        pauseEar()
         skipRests(r)
         if (r.mode != ReadingMode.NOTES) {
             r.phase = ReadingPhase.EAR
@@ -342,13 +469,27 @@ class NoteReader(
         r.done = true
         // Only what the course has already asked is remembered: new notes are its business.
         val now = currentTimeMillis()
-        val p = progress()
+        var p = progress()
         val items = r.asked.keys.fold(p.notes.items) { map, note ->
             val item = NoteItems.note(note.toString(), Clef.TREBLE)
             val old = map[item] ?: return@fold map
             map + (item to Fsrs.review(old, if ((r.wrong[note] ?: 0) * 4 > r.asked.getValue(note)) Grade.AGAIN else Grade.GOOD, now))
         }
-        if (items != p.notes.items) save(p.copy(notes = p.notes.copy(items = items)))
+        var notes = if (items != p.notes.items) p.notes.copy(items = items) else p.notes
+        // Award station stars and bonus XP only when the station was played all the way through.
+        val station = r.station
+        if (station != null && r.completed) {
+            val course = playCourse()
+            val stars = course.starsFor(r.share, station.kind)
+            r.earnedStars = stars
+            if (stars > 0) {
+                val bonus = 10 * stars
+                r.gained += bonus
+                p = p.copy(totalXp = p.totalXp + bonus)
+                notes = if (r.earOnly) course.finishEar(station.id, stars, notes) else course.finish(station.id, stars, notes)
+            }
+        }
+        if (notes != p.notes || (station != null && r.earnedStars > 0)) save(p.copy(notes = notes))
     }
 
     /** Counts what was played since the last time: two XP for each note right at once. */

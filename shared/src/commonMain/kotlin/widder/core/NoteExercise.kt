@@ -270,7 +270,7 @@ class NoteExercises(private val notation: Notation, private val random: Random, 
 
     fun chord(item: String, pool: List<String>, turn: Int): NoteExercise = when (turn % 4) {
         0 -> nameChord(item, pool)
-        1 -> buildChord(item)
+        1 -> buildChord(item, pool)
         2 -> findChord(item, pool)
         else -> if (guitar) nameChord(item, pool) else playChord(item)
     }
@@ -315,9 +315,14 @@ class NoteExercises(private val notation: Notation, private val random: Random, 
         )
     }
 
-    fun buildChord(item: String): NoteExercise {
+    /**
+     * Builds a chord on the staff. When the chord uses accidentals (no sharp/flat picker on the
+     * tappable staff) we fall back to naming it on guitar – forwarding [pool] so contrasting
+     * major/minor options (like D vs. Dm in unit 9.3) stay available as distractors.
+     */
+    fun buildChord(item: String, pool: List<String> = emptyList()): NoteExercise {
         val chord = NoteItems.chordOf(item)!!
-        if (chord.notes.any { it.alter != 0 }) return if (guitar) nameChord(item, emptyList()) else playChord(item)
+        if (chord.notes.any { it.alter != 0 }) return if (guitar) nameChord(item, pool) else playChord(item)
         return NoteExercise.Place("Bau ${chord.name(notation)} aus ${chord.notes.size} Noten", listOf(item), chord.notes, explain = chordHint(chord))
     }
 

@@ -359,5 +359,15 @@ class NoteReadingTest {
         assertTrue(abs(GUITAR_STRINGS.last() - 12 - 40) == 0)
     }
 
+    /** Ensures buildChord forwards its pool on guitar when falling back to naming chords with accidentals. */
+    @Test
+    fun guitarBuildChordFallbackUsesPoolForContrastingMinor() {
+        val pool = listOf("c:D4:MAJOR:0", "c:D4:MINOR:0", "c:C4:MAJOR:0", "c:G4:MAJOR:0")
+        val make = NoteExercises(Notation(), Random(1), guitar = true)
+        val exercise = make.buildChord("c:D4:MAJOR:0", pool) as NoteExercise.Pick
+        assertTrue(exercise.options.any { it.text == "D" }, "expected target D in options: ${exercise.options}")
+        assertTrue(exercise.options.any { it.text == "Dm" }, "expected contrasting Dm from pool in options: ${exercise.options}")
+    }
+
     // endregion
 }

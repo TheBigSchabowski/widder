@@ -27,6 +27,10 @@ data class NoteProgress(
     val readingBest: Map<String, Int> = emptyMap(),
     /** Metres climbed (see [Climb]). */
     val climbed: Int = 0,
+    /** Finished stations of the dark play path with their best stars (1..3). */
+    val playStars: Map<String, Int> = emptyMap(),
+    /** Finished stations of the ear-only play path (listen-first game) with their best stars (1..3). */
+    val earStars: Map<String, Int> = emptyMap(),
 )
 
 enum class LessonKind { LESSON, SONG, TEST, REVIEW }

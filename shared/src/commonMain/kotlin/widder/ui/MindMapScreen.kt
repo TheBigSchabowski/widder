@@ -64,10 +64,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 import widder.core.MapDegree
 import widder.core.MindMap
+import widder.core.MindMapMode
 import widder.core.MindMapSet
 import widder.core.OwnNotes
 import widder.music.Chord
-import widder.music.Key
 
 /** Where the bubbles lie, in shares of the square's side. */
 object MindMapLayout {
@@ -75,23 +75,24 @@ object MindMapLayout {
     const val RADIUS = 0.08f
     private const val RING = 0.385f
 
-    /** The I in the middle, the others clockwise from the top. */
-    fun center(degree: MapDegree): Offset {
-        val i = MapDegree.around.indexOf(degree)
+    /** The tonic degree in the middle, the [around] degrees evenly clockwise from the top. */
+    fun center(degree: MapDegree, around: List<MapDegree> = MapDegree.around): Offset {
+        val i = around.indexOf(degree)
         if (i < 0) return Offset(0.5f, 0.5f)
-        val angle = -PI / 2 + 2 * PI * i / MapDegree.around.size
+        val angle = -PI / 2 + 2 * PI * i / around.size
         return Offset(0.5f + RING * cos(angle).toFloat(), 0.5f + RING * sin(angle).toFloat())
     }
 
-    fun radius(degree: MapDegree): Float = if (degree == MapDegree.I) TONIC_RADIUS else RADIUS
+    fun radius(degree: MapDegree, tonic: MapDegree = MapDegree.I): Float = if (degree == tonic) TONIC_RADIUS else RADIUS
 
-    /** The bubble around the I at [at]; a little generous, so a near miss still lands. */
-    fun hit(at: Offset): MapDegree? = MapDegree.around.firstOrNull { (at - center(it)).getDistance() <= RADIUS * 1.35f }
+    /** The bubble around the tonic at [at]; a little generous, so a near miss still lands. */
+    fun hit(at: Offset, around: List<MapDegree> = MapDegree.around): MapDegree? =
+        around.firstOrNull { (at - center(it, around)).getDistance() <= RADIUS * 1.35f }
 }
 
-private fun keyName(vm: AppViewModel, tonic: Int) = Key(tonic % 12, minor = false).name(vm.notation)
+private fun keyName(vm: AppViewModel, tonic: Int, mode: MindMapMode = MindMapMode.MAJOR) = mode.keyName(tonic, vm.notation)
 
-private fun recorded(set: MindMapSet) = "${set.clips.size} von ${MapDegree.entries.size} eingespielt"
+private fun recorded(set: MindMapSet) = "${set.clips.size} von ${set.mode.degrees.size} eingespielt"
 
 /** What the quiz sounds like - built in or played in oneself - the own notes and the start. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -99,34 +100,52 @@ private fun recorded(set: MindMapSet) = "${set.clips.size} von ${MapDegree.entri
 fun MindMapScreen(vm: AppViewModel) {
     val color = LocalWidderColors.current.chords
     val chosen = vm.chosenMindMapSet
+    val activeMode = chosen?.mode ?: vm.settings.mindMapMode
     Column(Modifier.fillMaxSize()) {
-        TopBar("Mind Map", vm::back, subtitle = "Von der I aus: Welche Stufe klingt?")
+        TopBar("Mind Map", vm::back, subtitle = "Von ${activeMode.tonic.label} aus: Welche Stufe klingt?")
         Centered {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Panel {
                     Text(
-                        "Du hörst zwei Akkorde: erst die I, dann einen zweiten. Zieh die Linie von der I zur richtigen Stufe – oder tippe sie an. " +
-                            "Zum Vergleichen hörst du dann I → deine Wahl; umentscheiden geht, bis du prüfst.",
+                        "Du hörst zwei Akkorde: erst die Tonika (${activeMode.tonic.label}), dann einen zweiten. Zieh die Linie von der Mitte zur richtigen Stufe – oder tippe sie an. " +
+                            "Zum Vergleichen hörst du dann ${activeMode.tonic.label} → deine Wahl; umentscheiden geht, bis du prüfst.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 SectionTitle("Klang")
-                Source("Eingebauter Klang", vm.settings.mindMapKey?.let { "Klavier, immer in ${keyName(vm, it)}" } ?: "Klavier, jede Runde in einer anderen Tonart", chosen == null, color, { vm.chooseMindMapSet(null) })
+                Source(
+                    "Eingebauter Klang",
+                    vm.settings.mindMapKey?.let { "Klavier, immer in ${keyName(vm, it, vm.settings.mindMapMode)}" }
+                        ?: "Klavier, ${vm.settings.mindMapMode.label} in wechselnder Tonart",
+                    chosen == null,
+                    color,
+                    { vm.chooseMindMapSet(null) },
+                )
                 for (set in vm.collection.mindMaps) {
                     Spacer(Modifier.height(10.dp))
-                    Source(set.name, "${keyName(vm, set.key)} · ${recorded(set)}", chosen?.id == set.id, color, { vm.chooseMindMapSet(set.id) }) {
+                    Source(set.name, "${keyName(vm, set.key, set.mode)} · ${recorded(set)}", chosen?.id == set.id, color, { vm.chooseMindMapSet(set.id) }) {
                         SmallButton("Bearbeiten", { vm.open(Screen.MindMapEdit(set.id)) }, color = color)
                     }
                 }
                 SmallButton("+ Eigene Akkorde einspielen", vm::newMindMapSet, color = color)
                 if (chosen == null) {
+                    SectionTitle("Modus")
+                    Choices(MindMapMode.entries, vm.settings.mindMapMode, { it.label }, color) { mode ->
+                        vm.updateSettings { it.copy(mindMapMode = mode) }
+                    }
+                    Hint(vm.settings.mindMapMode.description)
                     SectionTitle("Tonart")
-                    Choices(listOf(null) + (0 until 12), vm.settings.mindMapKey, { it?.let { key -> keyName(vm, key) } ?: "Jede Runde neu" }, color) { key -> vm.updateSettings { it.copy(mindMapKey = key) } }
+                    Choices(
+                        listOf(null) + (0 until 12),
+                        vm.settings.mindMapKey,
+                        { it?.let { key -> keyName(vm, key, vm.settings.mindMapMode) } ?: "Jede Runde neu" },
+                        color,
+                    ) { key -> vm.updateSettings { it.copy(mindMapKey = key) } }
                 }
                 SectionTitle("Deine Notizen")
                 Panel {
                     Text("Sie stehen nach jeder Antwort dabei, egal ob richtig oder falsch.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow { for (d in MapDegree.around) OwnNote(vm, OwnNotes.of(d), d.label, color) }
+                    FlowRow { for (d in activeMode.around) OwnNote(vm, OwnNotes.of(d), d.label, color) }
                 }
                 Spacer(Modifier.height(16.dp))
                 val ready = chosen == null || chosen.playable
@@ -137,7 +156,7 @@ fun MindMapScreen(vm: AppViewModel) {
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = contrastOn(color)),
                 ) { Text("${MindMap.ROUNDS} Runden starten", fontWeight = FontWeight.SemiBold) }
-                if (!ready) Hint("In „${chosen.name}“ fehlen noch Aufnahmen: Es braucht die I und mindestens zwei weitere Stufen.")
+                if (!ready) Hint("In „${chosen.name}“ fehlen noch Aufnahmen: Es braucht ${chosen.mode.tonic.label} und mindestens zwei weitere Stufen.")
                 Spacer(Modifier.height(40.dp))
             }
         }
@@ -231,15 +250,15 @@ private fun RoundHead(vm: AppViewModel, session: MindMapSession, color: Color) {
     ProgressBar((session.round + if (session.counted) 1f else 0f) / MindMap.ROUNDS, color, Modifier.fillMaxWidth())
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         val small = MaterialTheme.typography.bodySmall
-        Text("Tonart ${keyName(vm, session.tonic)}", style = small, color = quiet)
+        Text("Tonart ${keyName(vm, session.tonic, session.mode)}", style = small, color = quiet)
         Text("${session.round + 1} / ${MindMap.ROUNDS}", style = small, color = quiet)
     }
     Spacer(Modifier.height(10.dp))
     // Once answered, the room goes to the verdict.
-    if (!session.checked) Text("Wohin geht es von der I aus?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    if (!session.checked) Text("Wohin geht es von ${session.tonicDegree.label} aus?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
         PlayButton(vm.mindMapPlaying, vm::replayMindMap, color, 44.dp)
-        SmallButton("I → ? anhören", vm::replayMindMap, color = color)
+        SmallButton("${session.tonicDegree.label} → ? anhören", vm::replayMindMap, color = color)
         if (!session.checked) SmallButton(if (session.peek) "Verstecken" else "Nachschauen", { session.peek = !session.peek }, color = quiet)
         if (session.steps.isNotEmpty() && !session.checked) SmallButton("‹ Wege nachspielen", { vm.lookMindMap(-1) }, color = quiet)
     }
@@ -263,7 +282,7 @@ private fun PathHead(vm: AppViewModel, session: MindMapSession, color: Color) {
         when {
             session.arrived -> "Nachgespielt!"
             session.strayed != null -> "Das war ${session.strayed!!.label} – der Weg geht woanders lang."
-            else -> "Spiel den schwarzen Weg nach: von der I aus ziehen oder antippen."
+            else -> "Spiel den schwarzen Weg nach: von ${session.tonicDegree.label} aus ziehen oder antippen."
         },
         Modifier.padding(top = 4.dp).heightIn(min = 24.dp),
         color = if (session.arrived) Palette.good else if (session.strayed != null) Palette.again else quiet,
@@ -285,7 +304,7 @@ private fun PathFoot(vm: AppViewModel, session: MindMapSession, color: Color) {
     val step = session.steps.getOrNull(session.looking ?: return) ?: return
     Panel(Modifier.widthIn(max = 460.dp)) {
         Text(session.path.joinToString(" → ") { it.label }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(session.path.joinToString(" → ") { it.chordName(session.home, vm.notation) }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(session.path.joinToString(" → ") { session.mode.chordName(it, session.home, vm.notation) }, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!session.whole) {
             Text(if (step.right) "Das hattest du richtig." else "Deine Antwort war ${step.choice.label}.", Modifier.padding(top = 4.dp), color = if (step.right) Palette.good else Palette.again)
             FlowRow { Notes(vm, step.target, step.choice, color) }
@@ -306,24 +325,26 @@ private fun Notes(vm: AppViewModel, target: MapDegree, choice: MapDegree?, color
     for (d in listOfNotNull(target, choice).distinct()) OwnNote(vm, OwnNotes.of(d), d.label, color)
 }
 
-/** The bubbles and the line from the I, drawn by dragging or by tapping a bubble. */
+/** The bubbles and the line from the tonic degree, drawn by dragging or by tapping a bubble. */
 @Composable
 private fun Map(vm: AppViewModel, session: MindMapSession, color: Color, onDragging: (Boolean) -> Unit) {
     val tonicColor = LocalWidderColors.current.cards
     val outline = MaterialTheme.colorScheme.outline
     val looking = session.looking != null
     val path = session.path
+    val tonic = session.tonicDegree
+    val around = session.around
     val ink = MaterialTheme.colorScheme.onSurface
     // Where the line being dragged ends, in shares of the side.
     var pull by remember(session.round, session.looking, session.whole) { mutableStateOf<Offset?>(null) }
-    val hover = pull?.let(MindMapLayout::hit)?.takeIf { it in session.targets && !looking }
+    val hover = pull?.let { MindMapLayout.hit(it, around) }?.takeIf { it in session.targets && !looking }
     val onDrag by rememberUpdatedState(onDragging)
     BoxWithConstraints(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1f)) {
         val side = maxWidth
         val sidePx = with(LocalDensity.current) { side.toPx() }
         Canvas(Modifier.fillMaxSize()) {
-            fun at(d: MapDegree) = MindMapLayout.center(d) * size.width
-            val middle = at(MapDegree.I)
+            fun at(d: MapDegree) = MindMapLayout.center(d, around) * size.width
+            val middle = at(tonic)
             for (d in session.targets) {
                 drawLine(outline.copy(alpha = 0.6f), middle, at(d), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())))
             }
@@ -345,39 +366,39 @@ private fun Map(vm: AppViewModel, session: MindMapSession, color: Color, onDragg
             }
             if (pulled != null) drawLine(color.copy(alpha = 0.7f), middle, hover?.let(::at) ?: (pulled * size.width), 5.dp.toPx(), StrokeCap.Round)
         }
-        for (d in MapDegree.entries) {
-            val radius = MindMapLayout.radius(d)
-            val topLeft = MindMapLayout.center(d) - Offset(radius, radius)
+        for (d in session.mode.degrees) {
+            val radius = MindMapLayout.radius(d, tonic)
+            val topLeft = MindMapLayout.center(d, around) - Offset(radius, radius)
             val tint = when {
                 looking -> when {
                     session.sounding?.let { path.getOrNull(it) } == d -> color
                     d == session.strayed -> Palette.again
-                    d == MapDegree.I -> tonicColor
+                    d == tonic -> tonicColor
                     // The next one leads, also where a bubble comes up twice.
                     d == path.getOrNull(session.walked + 1) -> ink
                     d in path.take(session.walked + 1) -> Palette.good
                     else -> null
                 }
-                d == MapDegree.I -> tonicColor
+                d == tonic -> tonicColor
                 session.checked && d == session.target -> Palette.good
                 session.checked && d == session.choice -> Palette.again
                 d == hover || (hover == null && d == session.choice) -> color
                 else -> null
             }
-            val available = d == MapDegree.I || d in session.targets
+            val available = d == tonic || d in session.targets
             Box(
                 Modifier.offset(side * topLeft.x, side * topLeft.y).size(side * (2 * radius)).alpha(if (available) 1f else 0.3f).clip(CircleShape)
                     .background((tint?.copy(alpha = 0.28f) ?: MaterialTheme.colorScheme.surfaceVariant).compositeOver(MaterialTheme.colorScheme.background))
                     .border(if (tint == null) 1.5.dp else 3.dp, tint ?: outline, CircleShape)
                     .then(
                         when {
-                            d != MapDegree.I -> Modifier.clickable(enabled = available, onClickLabel = "I → ${d.label}") { vm.chooseMindMap(d) }
+                            d != tonic -> Modifier.clickable(enabled = available, onClickLabel = "${tonic.label} → ${d.label}") { vm.chooseMindMap(d) }
                             looking -> Modifier.clickable(onClickLabel = "Von vorn", onClick = vm::startMindMapWalk)
                             else -> Modifier
                         },
                     )
                     .then(
-                        if (d != MapDegree.I && !looking) {
+                        if (d != tonic && !looking) {
                             Modifier
                         } else {
                             Modifier.pointerInput(session.round, session.checked, session.looking, session.whole, sidePx) {
@@ -389,7 +410,7 @@ private fun Map(vm: AppViewModel, session: MindMapSession, color: Color, onDragg
                                 }
                                 detectDragGestures(
                                     onDragStart = {
-                                        if (looking && d == MapDegree.I) vm.startMindMapWalk()
+                                        if (looking && d == tonic) vm.startMindMapWalk()
                                         // Further along the path one goes on only from where one is.
                                         if (!looking || d == session.path.getOrNull(session.walked)) pull = share(it)
                                         onDrag(true)
@@ -398,11 +419,11 @@ private fun Map(vm: AppViewModel, session: MindMapSession, color: Color, onDragg
                                         change.consume()
                                         if (pull != null) {
                                             pull = share(change.position)
-                                            if (looking) MindMapLayout.hit(share(change.position))?.let { vm.walkMindMap(it, soft = true) }
+                                            if (looking) MindMapLayout.hit(share(change.position), around)?.let { vm.walkMindMap(it, soft = true) }
                                         }
                                     },
                                     onDragEnd = {
-                                        if (!looking) pull?.let(MindMapLayout::hit)?.let(vm::chooseMindMap)
+                                        if (!looking) pull?.let { MindMapLayout.hit(it, around) }?.let(vm::chooseMindMap)
                                         over()
                                     },
                                     onDragCancel = ::over,
@@ -413,9 +434,9 @@ private fun Map(vm: AppViewModel, session: MindMapSession, color: Color, onDragg
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(d.label, fontWeight = FontWeight.Bold, fontSize = if (d == MapDegree.I) 24.sp else 19.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
+                    Text(d.label, fontWeight = FontWeight.Bold, fontSize = if (d == tonic) 24.sp else 19.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
                     if (session.peek || session.checked || looking) {
-                        Text(d.chordName(session.home, vm.notation), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(session.mode.chordName(d, session.home, vm.notation), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -435,7 +456,7 @@ private fun Verdict(vm: AppViewModel, session: MindMapSession, color: Color) {
             color = if (session.right) Palette.good else Palette.again,
         )
         Text(
-            "I → ${target.label}  (${MapDegree.I.chordName(session.tonic, vm.notation)} → ${target.chordName(session.tonic, vm.notation)}) · ${target.role}",
+            "${session.tonicDegree.label} → ${target.label}  (${session.mode.chordName(session.tonicDegree, session.tonic, vm.notation)} → ${session.mode.chordName(target, session.tonic, vm.notation)}) · ${target.role}",
             Modifier.padding(top = 2.dp),
         )
         Text(
@@ -509,13 +530,17 @@ fun MindMapEditScreen(vm: AppViewModel, setId: String) {
         Centered {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }, placeholder = { Text("z. B. Gitarre clean") })
-                SectionTitle("Tonart (Dur)")
+                SectionTitle("Modus")
+                Choices(MindMapMode.entries, set.mode, { it.label }, color) { mode ->
+                    vm.updateMindMapSet(set.copy(mode = mode))
+                }
+                SectionTitle("Tonart (${set.mode.label})")
                 Choices((0 until 12).toList(), set.key, { Chord.noteName(it, vm.notation) }, color) { vm.updateMindMapSet(set.copy(key = it)) }
                 SectionTitle("Akkorde")
                 Panel {
                     Text(
                         "Akkord spielen, ausklingen lassen, stoppen – Widder schneidet die Stille weg und gleicht die Lautstärke an. " +
-                            "Fürs Quiz reichen die I und zwei weitere Stufen; was fehlt, wird nicht gefragt.",
+                            "Fürs Quiz reichen ${set.mode.tonic.label} und zwei weitere Stufen; was fehlt, wird nicht gefragt.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -529,7 +554,7 @@ fun MindMapEditScreen(vm: AppViewModel, setId: String) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                for (d in MapDegree.entries) DegreeRow(vm, set, d, color)
+                for (d in set.mode.degrees) DegreeRow(vm, set, d, color)
                 if (set.playable) {
                     Spacer(Modifier.height(8.dp))
                     Button(
@@ -565,7 +590,7 @@ private fun DegreeRow(vm: AppViewModel, set: MindMapSet, degree: MapDegree, colo
             Spacer(Modifier.width(12.dp))
             Column(Modifier.width(72.dp)) {
                 Text(degree.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(degree.chordName(set.key, vm.notation), style = MaterialTheme.typography.bodySmall, color = quiet)
+                Text(set.mode.chordName(degree, set.key, vm.notation), style = MaterialTheme.typography.bodySmall, color = quiet)
             }
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
                 SmallButton(if (clip == null) "● Aufnehmen" else "Neu", { vm.recordMindMap(set.id, listOf(degree)) }, color = if (clip == null) Palette.again else quiet)

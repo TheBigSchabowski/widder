@@ -24,7 +24,10 @@ import widder.core.NoteExercises
 import widder.core.NoteInstrument
 import widder.core.NoteItems
 import widder.core.NoteLesson
+import widder.core.NotePathMode
 import widder.core.NoteProgress
+import widder.core.PlayCourse
+import widder.core.PlayStation
 import widder.core.Progress
 import widder.core.RhythmCheck
 import widder.core.Settings
@@ -157,10 +160,53 @@ class NoteTrainer(
 ) {
     private val notation: Notation get() = Notation(german = settings().germanNotation, minorAsMin = settings().minorAsMin)
     private var courseFor: Pair<Notation, NoteCourse>? = null
+    private var playCourseFor: Pair<Notation, PlayCourse>? = null
 
     /** Its texts name the notes, so it follows the notation set. */
     val course: NoteCourse
         get() = notation.let { n -> courseFor?.takeIf { it.first == n }?.second ?: NoteCourse(n).also { courseFor = n to it } }
+
+    /** Guided dark play-path course; rebuilt only when note notation changes. */
+    val playCourse: PlayCourse
+        get() = notation.let { n -> playCourseFor?.takeIf { it.first == n }?.second ?: PlayCourse(n).also { playCourseFor = n to it } }
+
+    /** Active path on Screen.Notes; intentionally not cleared by [close] so returning from a station keeps the dark path. */
+    var pathMode by mutableStateOf(NotePathMode.QUIZ)
+        private set
+
+    /** Cycles across the three Notenlesen paths: Lernpfad ↔ Spiel-Pfad ↔ Gehör-Pfad. */
+    fun stepPathMode(delta: Int) {
+        val entries = NotePathMode.entries
+        pathMode = entries[(pathMode.ordinal + delta).mod(entries.size)]
+    }
+
+    fun togglePathMode() = stepPathMode(1)
+
+    fun selectPathMode(mode: NotePathMode) {
+        pathMode = mode
+    }
+
+    /** Starts a station of the dark play path and opens the live instrument reader. */
+    fun startPlayStation(station: PlayStation) {
+        reader.startStation(station)
+        open(Screen.NoteReader)
+    }
+
+    /** Starts a station of the twilight ear-only listening game and opens the live reader. */
+    fun startEarStation(station: PlayStation) {
+        reader.startEarStation(station)
+        open(Screen.NoteReader)
+    }
+
+    /** Plays one bar of metronome clicks at [bpm] so the player hears the pulse before starting strict mode. */
+    fun countIn(meter: Int, bpm: Double) {
+        val beats = meter.coerceIn(2, 8)
+        val beatSec = 60.0 / bpm
+        val clicks = (0 until beats).map { i ->
+            Note(if (i == 0) ACCENT else CLICK, i * beatSec, i * beatSec + 0.1, if (i == 0) 115 else 85, channel = 9)
+        }
+        play(clicks)
+    }
 
     val state: NoteProgress get() = progress().notes
 
@@ -174,6 +220,7 @@ class NoteTrainer(
         random, { notation }, settings, progress, save,
         listen = { if (!listening) toggleListening() }, stopListening = ::stopListening,
         sound = ::follow, silence = ::stopSound,
+        playCourse = { playCourse },
     )
 
     /** Listening to a real instrument. */
@@ -770,6 +817,24 @@ class NoteTrainer(
             return true
         }
         reader.reading?.let { r ->
+            val station = r.station
+            if (station != null) {
+                when (key) {
+                    KeyCommand.SPACE -> if (playing) stopSound() else reader.playPart()
+                    KeyCommand.REPLAY -> reader.playPart()
+                    KeyCommand.BACKSPACE -> if (r.played > 0) reader.restart() else return false
+                    KeyCommand.ENTER -> when {
+                        r.earOnly && r.phase == ReadingPhase.SOLVED -> reader.proceed()
+                        r.done -> {
+                            val next = if (r.earnedStars > 0) playCourse.nextAfter(station.id) else null
+                            if (r.earOnly) reader.startEarStation(next ?: station) else reader.startStation(next ?: station)
+                        }
+                        else -> return false
+                    }
+                    else -> return false
+                }
+                return true
+            }
             when (key) {
                 KeyCommand.SPACE -> if (r.phase == ReadingPhase.EAR) reader.playPart() else reader.reveal()
                 KeyCommand.REPLAY -> reader.playPart()

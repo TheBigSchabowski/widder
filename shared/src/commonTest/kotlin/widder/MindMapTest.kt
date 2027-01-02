@@ -74,7 +74,7 @@ class MindMapTest {
 
     @Test
     fun degreesAreNamedLikeTheNumeralsElsewhere() {
-        for (tonic in 0 until 12) for (d in MapDegree.entries) {
+        for (tonic in 0 until 12) for (d in widder.core.MindMapMode.MAJOR.degrees) {
             assertEquals(d.label, Harmony.numeral(d.chord(tonic), Key(tonic, minor = false)))
             val pitches = d.pitches(48 + tonic)
             assertEquals(d.chord(tonic).pitchClasses, pitches.map { it % 12 }.toSet())
@@ -83,12 +83,94 @@ class MindMapTest {
         assertEquals(8, MapDegree.around.size)
     }
 
+    /** Every church mode × 12 keys: valid pitches, matching Harmony numerals, clean chord names and non-overlapping layout. */
+    @Test
+    fun allModesHaveValidChordsNumeralsAndLayout() {
+        for (mode in widder.core.MindMapMode.entries) {
+            assertTrue(mode.around.size >= 6, "${mode.name} needs at least 6 surrounding degrees")
+            assertEquals(mode.degrees.size, mode.degrees.distinct().size, "${mode.name} duplicate degrees")
+            for (d in mode.around) {
+                assertEquals(d, MindMapLayout.hit(MindMapLayout.center(d, mode.around), mode.around), "${mode.name} hit $d")
+            }
+            for (tonic in 0 until 12) {
+                val key = mode.key(tonic)
+                for (d in mode.degrees) {
+                    assertEquals(d.label, Harmony.numeral(d.chord(tonic), key), "${mode.name} tonic=$tonic degree=${d.label}")
+                    val pitches = d.pitches(MindMap.tonic(tonic))
+                    assertEquals(d.chord(tonic).pitchClasses, pitches.map { it % 12 }.toSet(), "${mode.name} pitches")
+                    assertTrue(mode.chordName(d, tonic, Notation()).isNotBlank())
+                    assertTrue(mode.chordName(d, tonic, Notation(german = true)).isNotBlank())
+                }
+                assertTrue(mode.keyName(tonic, Notation()).isNotBlank())
+                assertTrue(mode.keyName(tonic, Notation(german = true)).isNotBlank())
+            }
+        }
+        // Explicit spot check for C Lydian (English & German) and D Dorian.
+        val cLydianEn = widder.core.MindMapMode.LYDIAN.degrees.map { widder.core.MindMapMode.LYDIAN.chordName(it, 0, Notation()) }
+        val cLydianDe = widder.core.MindMapMode.LYDIAN.degrees.map { widder.core.MindMapMode.LYDIAN.chordName(it, 0, Notation(german = true)) }
+        assertEquals(listOf("C", "D", "Em", "F#dim", "G", "Am", "Bm"), cLydianEn)
+        assertEquals(listOf("C", "D", "Em", "Fisdim", "G", "Am", "Hm"), cLydianDe)
+        assertEquals("C-Lydisch", widder.core.MindMapMode.LYDIAN.keyName(0, Notation()))
+        assertEquals(listOf("Dm", "Em", "F", "G", "Am", "Bdim", "C"), widder.core.MindMapMode.DORIAN.degrees.map { widder.core.MindMapMode.DORIAN.chordName(it, 2, Notation()) })
+        assertEquals(listOf("Em", "F", "G", "Am", "Bdim", "C", "Dm"), widder.core.MindMapMode.PHRYGIAN.degrees.map { widder.core.MindMapMode.PHRYGIAN.chordName(it, 4, Notation()) })
+        assertEquals(listOf("G", "Am", "Bdim", "C", "Dm", "Em", "F"), widder.core.MindMapMode.MIXOLYDIAN.degrees.map { widder.core.MindMapMode.MIXOLYDIAN.chordName(it, 7, Notation()) })
+        assertEquals(listOf("Am", "Bdim", "C", "Dm", "Em", "E", "F", "G"), widder.core.MindMapMode.MINOR.degrees.map { widder.core.MindMapMode.MINOR.chordName(it, 9, Notation()) })
+    }
+
     @Test
     fun chordNamesAreSpelledInTheKey() {
-        fun names(tonic: Int, german: Boolean = false) = MapDegree.entries.map { it.chordName(tonic, Notation(german = german)) }
+        fun names(tonic: Int, german: Boolean = false) = widder.core.MindMapMode.MAJOR.degrees.map { it.chordName(tonic, Notation(german = german)) }
         assertEquals(listOf("A", "Bm", "C#m", "D", "Dm", "E", "F#m", "G", "G#dim"), names(9))
         assertEquals(listOf("F", "Gm", "Am", "Bb", "Bbm", "C", "Dm", "Eb", "Edim"), names(5))
         assertEquals(listOf("A", "Hm", "Cism", "D", "Dm", "E", "Fism", "G", "Gisdim"), names(9, german = true))
+    }
+
+    /** Checks all 12 major keys (English & German) for tonic range, pitch classes and chord spelling. */
+    @Test
+    fun allTwelveKeysSpellAndSoundEveryDegree() {
+        val expectedEn = mapOf(
+            0 to listOf("C", "Dm", "Em", "F", "Fm", "G", "Am", "Bb", "Bdim"),
+            1 to listOf("Db", "Ebm", "Fm", "Gb", "Gbm", "Ab", "Bbm", "B", "Cdim"),
+            2 to listOf("D", "Em", "F#m", "G", "Gm", "A", "Bm", "C", "C#dim"),
+            3 to listOf("Eb", "Fm", "Gm", "Ab", "Abm", "Bb", "Cm", "Db", "Ddim"),
+            4 to listOf("E", "F#m", "G#m", "A", "Am", "B", "C#m", "D", "D#dim"),
+            5 to listOf("F", "Gm", "Am", "Bb", "Bbm", "C", "Dm", "Eb", "Edim"),
+            6 to listOf("F#", "G#m", "A#m", "B", "Bm", "C#", "D#m", "E", "Fdim"),
+            7 to listOf("G", "Am", "Bm", "C", "Cm", "D", "Em", "F", "F#dim"),
+            8 to listOf("Ab", "Bbm", "Cm", "Db", "Dbm", "Eb", "Fm", "Gb", "Gdim"),
+            9 to listOf("A", "Bm", "C#m", "D", "Dm", "E", "F#m", "G", "G#dim"),
+            10 to listOf("Bb", "Cm", "Dm", "Eb", "Ebm", "F", "Gm", "Ab", "Adim"),
+            11 to listOf("B", "C#m", "D#m", "E", "Em", "F#", "G#m", "A", "A#dim"),
+        )
+        val expectedDe = mapOf(
+            0 to listOf("C", "Dm", "Em", "F", "Fm", "G", "Am", "B", "Hdim"),
+            1 to listOf("Des", "Es" + "m", "Fm", "Ges", "Gesm", "As", "Bm", "H", "Cdim"),
+            2 to listOf("D", "Em", "Fism", "G", "Gm", "A", "Hm", "C", "Cisdim"),
+            3 to listOf("Es", "Fm", "Gm", "As", "Asm", "B", "Cm", "Des", "Ddim"),
+            4 to listOf("E", "Fism", "Gism", "A", "Am", "H", "Cism", "D", "Disdim"),
+            5 to listOf("F", "Gm", "Am", "B", "Bm", "C", "Dm", "Es", "Edim"),
+            6 to listOf("Fis", "Gism", "Aism", "H", "Hm", "Cis", "Dism", "E", "Fdim"),
+            7 to listOf("G", "Am", "Hm", "C", "Cm", "D", "Em", "F", "Fisdim"),
+            8 to listOf("As", "Bm", "Cm", "Des", "Desm", "Es", "Fm", "Ges", "Gdim"),
+            9 to listOf("A", "Hm", "Cism", "D", "Dm", "E", "Fism", "G", "Gisdim"),
+            10 to listOf("B", "Cm", "Dm", "Es", "Esm", "F", "Gm", "As", "Adim"),
+            11 to listOf("H", "Cism", "Dism", "E", "Em", "Fis", "Gism", "A", "Aisdim"),
+        )
+        for (tonic in 0 until 12) {
+            val midiTonic = MindMap.tonic(tonic)
+            assertTrue(midiTonic in 48..59, "tonic $tonic -> $midiTonic")
+            for (d in widder.core.MindMapMode.MAJOR.degrees) {
+                assertEquals(d.chord(tonic).pitchClasses, d.pitches(midiTonic).map { it % 12 }.toSet(), "pitch classes $tonic ${d.label}")
+                assertEquals(d.label, Harmony.numeral(d.chord(tonic), Key(tonic, minor = false)), "numeral $tonic ${d.label}")
+            }
+            val actualEn = widder.core.MindMapMode.MAJOR.degrees.map { it.chordName(tonic, Notation(german = false)) }
+            val actualDe = widder.core.MindMapMode.MAJOR.degrees.map { it.chordName(tonic, Notation(german = true)) }
+            assertEquals(expectedEn.getValue(tonic), actualEn, "English spelling for tonic $tonic")
+            assertEquals(expectedDe.getValue(tonic), actualDe, "German spelling for tonic $tonic")
+            for (name in actualEn + actualDe) {
+                assertTrue(name.isNotBlank() && !name.contains("##") && !name.contains("bb"), "Invalid chord spelling '$name' for tonic $tonic")
+            }
+        }
     }
 
     /** With sound on: the built-in chords, then the user's own, I first and the asked one on the beat. */
@@ -180,14 +262,14 @@ class MindMapTest {
         vm.newMindMapSet()
         val id = vm.collection.mindMaps.single().id
         assertEquals(Screen.MindMapEdit(id), vm.screen)
-        vm.recordMindMap(id, MapDegree.entries)
+        vm.recordMindMap(id, widder.core.MindMapMode.MAJOR.degrees)
         // A held key repeats at once: that must not skip the chord.
         assertTrue(vm.onKey(KeyCommand.SPACE))
         assertTrue(vm.mindMapSet(id)!!.clips.isEmpty())
         repeat(9) { vm.pressStop() }
         assertNull(vm.recording)
         assertNull(vm.audioEditor, "no trimming by hand in between")
-        assertEquals(MapDegree.entries.toSet(), vm.mindMapSet(id)!!.clips.keys)
+        assertEquals(widder.core.MindMapMode.MAJOR.degrees.toSet(), vm.mindMapSet(id)!!.clips.keys)
         assertEquals(9, files.recordings.size)
         // Saved, and there again after a restart.
         assertEquals(vm.collection.mindMaps, vm(files).collection.mindMaps)

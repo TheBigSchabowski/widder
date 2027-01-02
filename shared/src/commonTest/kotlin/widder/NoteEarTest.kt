@@ -108,4 +108,18 @@ class NoteEarTest {
         assertEquals(0, times.size)
         assertEquals(emptyList(), wrong)
     }
+
+    /** Regression: an earlier still-ringing string must never pull through the next note across a bar line. */
+    @Test
+    fun ringingStringDoesNotPullNextNote() {
+        val (abTimes, _) = follow(wanted = listOf(48, 50, 48), played = listOf(48, 50), every = 0.5, ring = 2.5, loud = 0.1f)
+        assertEquals(2, abTimes.size, "ringing C3 pulled the third note without a pluck")
+
+        val (repTimes, _) = follow(wanted = listOf(50, 50), played = listOf(50), every = 0.5, ring = 2.5, loud = 0.1f)
+        assertEquals(1, repTimes.size, "ringing D3 triggered itself twice")
+
+        val (realTimes, realWrong) = follow(wanted = listOf(48, 50, 48), played = listOf(48, 50, 48), every = 0.5, ring = 2.0, loud = 0.1f)
+        assertEquals(3, realTimes.size, "three real plucks must all be accepted")
+        assertEquals(emptyList(), realWrong)
+    }
 }

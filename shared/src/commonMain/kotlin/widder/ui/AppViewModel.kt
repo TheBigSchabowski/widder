@@ -1061,7 +1061,7 @@ class AppViewModel(
     fun newMindMapSet() {
         val names = collection.mindMaps.map { it.name }.toSet()
         val name = generateSequence(1) { it + 1 }.map { if (it == 1) "Meine Akkorde" else "Meine Akkorde $it" }.first { it !in names }
-        val set = MindMapSet(newId(), name, created = currentTimeMillis())
+        val set = MindMapSet(newId(), name, key = settings.mindMapKey ?: 9, created = currentTimeMillis(), mode = settings.mindMapMode)
         saveCollection(collection.copy(mindMaps = collection.mindMaps + set, settings = settings.copy(mindMapSet = set.id)))
         open(Screen.MindMapEdit(set.id))
     }
@@ -1119,10 +1119,10 @@ class AppViewModel(
     fun startMindMap() {
         val set = chosenMindMapSet
         if (set != null && !set.playable) {
-            toast("Spiel erst die I und mindestens zwei weitere Stufen ein")
+            toast("Spiel erst ${set.mode.tonic.label} und mindestens zwei weitere Stufen ein")
             return
         }
-        mindMap = MindMapSession(set)
+        mindMap = MindMapSession(set, set?.mode ?: settings.mindMapMode)
         if (screen != Screen.MindMapQuiz) open(Screen.MindMapQuiz)
         newMindMapRound()
     }
@@ -1244,13 +1244,13 @@ class AppViewModel(
         if (at != null) playMindMapPath()
     }
 
-    /** Puts the finger back on the I, which sounds. */
+    /** Puts the finger back on the tonic degree, which sounds. */
     fun startMindMapWalk() {
         val session = mindMap ?: return
         if (session.looking == null) return
         session.walked = 0
         session.strayed = null
-        playMindMapChords(listOf(MapDegree.I), session.home)
+        playMindMapChords(listOf(session.tonicDegree), session.home)
     }
 
     /** One step along the black path; [soft] = passed while dragging, where a detour is no mistake. */
@@ -1261,11 +1261,11 @@ class AppViewModel(
         if (degree == next) {
             session.strayed = null
             session.walked++
-            // Tapped right away, the I has not sounded yet.
-            playMindMapChords(if (session.walked == 1 && !soft) listOf(MapDegree.I, degree) else listOf(degree), session.home)
+            // Tapped right away, the tonic has not sounded yet.
+            playMindMapChords(if (session.walked == 1 && !soft) listOf(session.tonicDegree, degree) else listOf(degree), session.home)
         } else if (!soft && path.isNotEmpty()) {
             session.strayed = degree.takeIf { next != null }
-            if (degree == MapDegree.I || degree in session.targets) playMindMapChords(listOf(degree), session.home)
+            if (degree == session.tonicDegree || degree in session.targets) playMindMapChords(listOf(degree), session.home)
         }
     }
 
@@ -1274,10 +1274,10 @@ class AppViewModel(
         playMindMapChords(session.path, session.home) { session.sounding = it }
     }
 
-    /** The I, then [degree]. */
+    /** The tonic degree, then [degree]. */
     private fun playMindMap(degree: MapDegree) {
         val session = mindMap ?: return
-        playMindMapChords(listOf(MapDegree.I, degree), session.tonic)
+        playMindMapChords(listOf(session.tonicDegree, degree), session.tonic)
     }
 
     /** [degrees] one after the other; [onChord] is told which one sounds, and null at the end. */
@@ -3052,6 +3052,19 @@ class AppViewModel(
                 else -> return false
             }
             return true
+        }
+        if (screen == Screen.Notes) {
+            return when (key) {
+                KeyCommand.LEFT -> {
+                    notes.stepPathMode(-1)
+                    true
+                }
+                KeyCommand.RIGHT -> {
+                    notes.stepPathMode(1)
+                    true
+                }
+                else -> false
+            }
         }
         if (screen.isNotes) return notes.onKey(key)
         if (audioEditor != null) {

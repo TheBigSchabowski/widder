@@ -46,16 +46,18 @@ fun HelpScreen(vm: AppViewModel) {
                     )
                     Mode(
                         "Notenlesen",
-                        "Ein Lernpfad mit zwölf Einheiten: Noten benennen, finden, setzen und spielen, Rhythmen tippen, Akkorde und Tonarten vom Blatt lesen, Lieder spielen. " +
-                            "Geantwortet wird auf der Klaviatur oder dem Griffbrett (oben umschalten) – oder mit „Echtes Instrument“ über das Mikrofon. " +
-                            "„Mitspielen“ geht auf deinem echten Instrument: nach Noten, nach Gehör oder erst hören und dann dasselbe nach Noten. Mit jedem richtigen Ton klettert Widder den Berg hoch. " +
-                            "Falsches kommt am Ende der Lektion nochmal und später beim Auffrischen. Wer eine Einheit schon kann, macht direkt ihren Test.",
+                        "Drei parallele Pfade (mit ← → oder Wischen wechseln): " +
+                            "1. Lernpfad mit zwölf Einheiten (Noten, Rhythmen, Akkorde, Tonarten, Lieder). " +
+                            "2. Dunkler Spiel-Pfad: ab C, D, E bis zum 12. Bund spielst du jede Station direkt auf der Gitarre nach – wahlweise streng nach Notenwerten mit Metronom-Puls und jederzeit zum Vorhören. " +
+                            "3. Gehör-Pfad: eine Phrase blind raushören und nachspielen, danach siehst du die Noten und das Ergebnis und entscheidest selbst, wann es weitergeht. " +
+                            "„Mitspielen“ bleibt zusätzlich als freies Üben (inkl. Echo-Modus). Mit jedem richtigen Ton klettert Widder den Berg hoch.",
                         LocalWidderColors.current.cards,
                     )
                     Mode(
                         "Mind Map",
-                        "Du hörst die I und danach einen zweiten Akkord: die Linie von der I zur richtigen Stufe ziehen oder sie antippen, dann prüfen. " +
-                            "Statt des eingebauten Klangs gehen auch eigene Akkorde, z. B. auf der Gitarre – einmal je Stufe eingespielt. Die Tonart kann fest bleiben, und zu jeder Stufe gibt es Platz für eigene Notizen. " +
+                        "Wähle einen Modus (Dur, Moll, Dorisch, Phrygisch, Lydisch oder Mixolydisch) und eine Tonart – z. B. C-Lydisch. " +
+                            "Du hörst erst die Tonika und danach einen zweiten Akkord: die Linie zur richtigen Stufe ziehen oder sie antippen, dann prüfen. " +
+                            "Statt des eingebauten Klangs gehen auch eigene Akkorde, z. B. auf der Gitarre – einmal je Stufe eingespielt. Zu jeder Stufe gibt es Platz für eigene Notizen. " +
                             "Wischen (oder ← →) führt zu den bisherigen Übungen: Ihr Weg wird schwarz und lässt sich nachspielen, einzeln oder alle hintereinander.",
                         kindColor(DeckKind.CHORDS),
                     )
@@ -114,11 +116,11 @@ fun HelpScreen(vm: AppViewModel) {
                         KeyRow("K", "Klaviatur (nach dem Prüfen, bei MIDI)")
                         Spacer(Modifier.height(10.dp))
                         Text("Notenlesen", fontWeight = FontWeight.SemiBold, color = LocalWidderColors.current.cards)
+                        KeyRow("← →", "Lernpfad ↔ Spiel-Pfad ↔ Gehör-Pfad (und in Lektionen blättern)")
                         KeyRow("C D E F G A B/H", "Note benennen oder spielen, mit ⇧ als Kreuz")
                         KeyRow("1 2 3 4", "Antwort wählen")
-                        KeyRow("Leertaste", "nochmal hören · Rhythmus tippen")
+                        KeyRow("Leertaste", "nochmal hören · Spiel-Pfad: anhören/stopp · Rhythmus tippen")
                         KeyRow("Enter", "prüfen, danach weiter")
-                        KeyRow("← →", "zu früheren Übungen und zurück")
                         KeyRow("⌫", "Antwort zurücksetzen, beim Mitspielen von vorn")
                         KeyRow("Leertaste · R", "Mitspielen: Hilfe oder nochmal hören · anhören")
                         Spacer(Modifier.height(10.dp))

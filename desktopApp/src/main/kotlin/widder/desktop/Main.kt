@@ -167,6 +167,15 @@ private fun handleKey(vm: AppViewModel, event: KeyEvent): Boolean {
     ) {
         return true
     }
+    // On the Notenlesen path screen, left/right arrow keys toggle between the quiz path and the dark play path.
+    if (vm.screen == Screen.Notes && vm.typingFields == 0 && !command && !event.isAltPressed) {
+        val arrow = when (event.key) {
+            Key.DirectionLeft -> KeyCommand.LEFT
+            Key.DirectionRight -> KeyCommand.RIGHT
+            else -> null
+        }
+        if (arrow != null) return vm.onKey(arrow)
+    }
     val key = when {
         event.key == Key.Escape -> KeyCommand.ESCAPE
         !study || vm.typingFields > 0 -> null

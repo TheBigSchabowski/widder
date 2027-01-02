@@ -213,6 +213,8 @@ data class Settings(
     val mindMapSet: String? = null,
     /** The major key the built-in sound stays in, 0 = C; null = another one each round. */
     val mindMapKey: Int? = null,
+    /** Church mode used by the Mind Map (default: major / ionian). */
+    val mindMapMode: MindMapMode = MindMapMode.MAJOR,
     /** What the notes in the reading lessons are played on. */
     val noteInstrument: NoteInstrument = NoteInstrument.PIANO,
     /** Names on the keys and frets there. */
@@ -224,6 +226,12 @@ data class Settings(
     /** The neck or keyboard on screen: when playing from the page, and in the lessons while the microphone listens. */
     val readingKeys: Boolean = false,
     val lessonKeys: Boolean = true,
+    /** In the dark play path: hear each phrase first and play it by ear, then from the page. */
+    val playPathListenFirst: Boolean = false,
+    /** In the dark play path: check written note durations (quarters, halves, eighths, rests) strictly in tempo. */
+    val playPathStrictRhythm: Boolean = false,
+    /** Optional fixed tempo (BPM) for strict rhythm mode on the play path; null uses each station's default BPM. */
+    val playPathBpm: Int? = null,
 )
 
 @Serializable
